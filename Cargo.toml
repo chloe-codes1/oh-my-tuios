@@ -1,0 +1,61 @@
+[package]
+name = "oh-my-tuios"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "A ready-made tuios setup for agent-native engineering"
+license = "MIT"
+repository = "https://github.com/chloe-codes1/oh-my-tuios"
+readme = "README.md"
+keywords = ["tuios", "agents", "terminal", "claude", "codex"]
+categories = ["command-line-utilities"]
+include = ["src", "assets", "README.md", "LICENSE"]
+
+[[bin]]
+name = "omt"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6", features = ["derive"] }
+crossterm = "0.29"
+indexmap = { version = "2", features = ["serde"] }
+jiff = "1"
+plist = "1"
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+tempfile = "3"
+unicode-width = "0.2"
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+lto = true
+strip = true
+
+# From https://github.com/morganlinton/BeautifulRust, without the rules for libraries.
+[lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+panic_in_result_fn = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+fn_params_excessive_bools = "warn"
+redundant_clone = "warn"
+string_add = "warn"
+dbg_macro = "warn"
+todo = "warn"
+as_conversions = "warn"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+single_match_else = "allow"
+struct_field_names = "allow"
+format_collect = "allow"
+format_push_string = "allow"

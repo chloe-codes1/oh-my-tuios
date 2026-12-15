@@ -1,0 +1,211 @@
+use std::{
+    collections::HashMap,
+    env,
+    io::Read,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+
+use crate::ledger::{PaneId, Place};
+
+pub(crate) trait Tuios {
+    fn run(&self, args: &[&str]) -> Result<String>;
+}
+
+pub(crate) struct Cli {
+    timeout: Option<Duration>,
+}
+
+impl Cli {
+    pub(crate) fn new() -> Self {
+        Self { timeout: None }
+    }
+
+    pub(crate) fn with_timeout(timeout: Duration) -> Self {
+        Self { timeout: Some(timeout) }
+    }
+}
+
+impl Tuios for Cli {
+    fn run(&self, args: &[&str]) -> Result<String> {
+        let mut command = Command::new("tuios");
+        command.args(args);
+        output(command, self.timeout)
+    }
+}
+
+/// Runs a program and returns what it printed. The timeout covers programs that hang while
+/// the caller holds a lock.
+pub(crate) fn output(mut command: Command, timeout: Option<Duration>) -> Result<String> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("could not run {name}"))?;
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if timeout.is_some_and(|timeout| started.elapsed() > timeout) {
+            child.kill()?;
+            child.wait()?;
+            bail!("{name} did not answer in time");
+        }
+        thread::sleep(Duration::from_millis(2));
+    };
+    let stdout = stdout.join().unwrap_or_default();
+    let stderr = stderr.join().unwrap_or_default();
+    if !status.success() {
+        let reason = [stderr.trim(), stdout.trim()].into_iter().find(|text| !text.is_empty());
+        bail!("{}", reason.map_or_else(|| format!("{name} failed: {status}"), ToOwned::to_owned));
+    }
+    Ok(stdout)
+}
+
+fn drain(stream: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut stream) = stream {
+            stream.read_to_end(&mut bytes).ok();
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+fn or_default<'de, T: Default + Deserialize<'de>, D: Deserializer<'de>>(input: D) -> Result<T, D::Error> {
+    Ok(Option::deserialize(input)?.unwrap_or_default())
+}
+
+macro_rules! tuios_record {
+    ($name:ident { $($field:ident: $kind:ty),* $(,)? }) => {
+        #[derive(Debug, Clone, Deserialize)]
+        pub(crate) struct $name {
+            pub(crate) window_id: PaneId,
+            $(#[serde(default, deserialize_with = "or_default")] pub(crate) $field: $kind,)*
+        }
+    };
+}
+
+tuios_record!(Agent {
+    session: String,
+    name: String,
+    state: String,
+    harness_id: String,
+    agent_session_id: String,
+    agent_state_at: i64,
+    cwd: String,
+    foreground: String,
+    focused: bool,
+    finished_unread: bool,
+    needs_you: bool,
+    draft_held: bool,
+    queued: u32,
+    subagents: u32,
+});
+
+tuios_record!(Window {
+    workspace: u32,
+    custom_name: String,
+    display_name: String,
+    agent_state: String,
+    foreground_cmd: String,
+    cwd: String,
+    pid: i32,
+    focused: bool,
+});
+
+impl Window {
+    pub(crate) fn has_agent(&self) -> bool {
+        !matches!(self.agent_state.as_str(), "" | "none")
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Session {
+    pub(crate) name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Workspace {
+    pub(crate) workspace: u32,
+    #[serde(default, deserialize_with = "or_default")]
+    pub(crate) name: String,
+    pub(crate) window_count: u32,
+}
+
+fn read<T: DeserializeOwned>(tuios: &dyn Tuios, args: &[&str]) -> Result<T> {
+    serde_json::from_str(&tuios.run(args)?).with_context(|| format!("unexpected answer from tuios {}", args[0]))
+}
+
+fn read_agents(tuios: &dyn Tuios, scope: &[&str]) -> Result<Vec<Agent>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        agents: Vec<Agent>,
+    }
+    Ok(read::<Answer>(tuios, &[&["list-agents"], scope, &["--json"]].concat())?.agents)
+}
+
+pub(crate) fn agents(tuios: &dyn Tuios, session: &str) -> Result<Vec<Agent>> {
+    read_agents(tuios, &["-s", session])
+}
+
+pub(crate) fn running_agents(tuios: &dyn Tuios) -> Result<Vec<Agent>> {
+    read_agents(tuios, &["--all-sessions"])
+}
+
+pub(crate) fn windows(tuios: &dyn Tuios, session: &str) -> Result<Vec<Window>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        windows: Vec<Window>,
+    }
+    Ok(read::<Answer>(tuios, &["list-windows", "-s", session, "--json"])?.windows)
+}
+
+pub(crate) fn sessions(tuios: &dyn Tuios) -> Result<Vec<Session>> {
+    read(tuios, &["list-sessions", "--json"])
+}
+
+pub(crate) fn workspaces(tuios: &dyn Tuios, session: &str) -> Result<Vec<Workspace>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        workspaces: Vec<Workspace>,
+    }
+    Ok(read::<Answer>(tuios, &["list-workspaces", "-s", session, "--json"])?.workspaces)
+}
+
+pub(crate) fn layout(tuios: &dyn Tuios, session: &str) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Answer {
+        #[serde(default, deserialize_with = "or_default")]
+        layout_mode: String,
+    }
+    Ok(read::<Answer>(tuios, &["session-info", "-s", session, "--json"])?.layout_mode)
+}
+
+pub(crate) type LivePanes = HashMap<Place, Agent>;
+
+pub(crate) fn live_panes(tuios: &dyn Tuios) -> Result<LivePanes> {
+    let place = |agent: &Agent| Place { session: agent.session.clone(), pane: agent.window_id.clone() };
+    Ok(read_agents(tuios, &["--all", "--all-sessions"])?.into_iter().map(|agent| (place(&agent), agent)).collect())
+}
+
+pub(crate) fn mail(tuios: &dyn Tuios, session: &str, pane: &str, message: &str) -> Result<()> {
+    tuios.run(&["send-agent-message", "-s", session, "-w", pane, message]).map(drop)
+}
+
+/// The pane this program runs in, after checking that it is the temporary one that was opened for it.
+pub(crate) fn own_relay(tuios: &dyn Tuios, session: &str, name: &str, target: &PaneId) -> Result<PaneId> {
+    let own = PaneId::new(env::var("TUIOS_PANE_ID").unwrap_or_default());
+    let known = windows(tuios, session)?.iter().any(|window| window.window_id == own && window.custom_name == name);
+    ensure!(known && own != *target, "Run this from its temporary pane.");
+    Ok(own)
+}

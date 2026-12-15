@@ -1,0 +1,140 @@
+use std::{env, fs, path::PathBuf};
+
+use anyhow::{Context, Result};
+use clap::ValueEnum;
+use jiff::tz::TimeZone;
+use serde::{Deserialize, Serialize};
+
+pub(crate) const NAME: &str = "oh-my-tuios";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Agent {
+    Claude,
+    Codex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Module {
+    /// Theme, layout and sidebar
+    Look,
+    /// tmux keys on ctrl+a with vim movement
+    Keys,
+    /// PATH, and no flicker when tuios starts in Warp
+    Shell,
+    /// tuios hooks and everyday skills for your agents
+    Agents,
+    /// The request ledger, delegation, board and digest
+    Boss,
+    /// Recommended plugins: superpowers, pstack, ponytail and Codex review
+    Plugins,
+    /// Working rules for your agents
+    Rules,
+    /// Claude Code asks before it publishes anything
+    Guards,
+}
+
+impl Module {
+    pub(crate) const DEFAULT: [Self; 5] = [Self::Look, Self::Keys, Self::Shell, Self::Agents, Self::Boss];
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Choices {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) user_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) timezone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) agents: Option<Vec<Agent>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) agent_command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) workspace: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) digest_hour: Option<i8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) modules: Option<Vec<Module>>,
+}
+
+impl Choices {
+    pub(crate) fn load() -> Result<Self> {
+        let path = path();
+        if !path.is_file() {
+            return Ok(Self::default());
+        }
+        let text = fs::read_to_string(&path)?;
+        serde_json::from_str(&text).with_context(|| format!("invalid settings in {}", path.display()))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Settings {
+    pub(crate) user_name: String,
+    pub(crate) language: String,
+    pub(crate) zone: TimeZone,
+    pub(crate) agents: Vec<Agent>,
+    pub(crate) agent_command: String,
+    pub(crate) workspace: PathBuf,
+    pub(crate) digest_hour: i8,
+    pub(crate) modules: Vec<Module>,
+}
+
+impl Settings {
+    pub(crate) fn load() -> Result<Self> {
+        Self::resolve(Choices::load()?)
+    }
+
+    pub(crate) fn resolve(choices: Choices) -> Result<Self> {
+        let agents = choices.agents.unwrap_or_else(|| vec![Agent::Claude, Agent::Codex]);
+        let command = if agents.contains(&Agent::Codex) { "codex --approve-for-me" } else { "claude" };
+        let zone = match choices.timezone {
+            Some(name) => TimeZone::get(&name).with_context(|| format!("unknown timezone {name}"))?,
+            None => TimeZone::system(),
+        };
+        Ok(Self {
+            user_name: choices.user_name.unwrap_or_else(|| "the user".to_owned()),
+            language: choices.language.unwrap_or_else(|| "English".to_owned()),
+            zone,
+            agent_command: choices.agent_command.unwrap_or_else(|| command.to_owned()),
+            agents,
+            workspace: expand_home(&choices.workspace.unwrap_or_else(|| "~".to_owned())),
+            digest_hour: choices.digest_hour.unwrap_or(9),
+            modules: choices.modules.unwrap_or_default(),
+        })
+    }
+}
+
+pub(crate) fn home() -> PathBuf {
+    env::home_dir().unwrap_or_else(|| PathBuf::from("/"))
+}
+
+pub(crate) fn folder() -> PathBuf {
+    home().join(".config").join(NAME)
+}
+
+pub(crate) fn state_folder() -> PathBuf {
+    home().join(".local/state").join(NAME)
+}
+
+pub(crate) fn path() -> PathBuf {
+    match env::var("BOSS_CONFIG") {
+        Ok(path) if !path.is_empty() => expand_home(&path),
+        _ => folder().join("config.json"),
+    }
+}
+
+pub(crate) fn expand_home(path: &str) -> PathBuf {
+    match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => home().join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(path),
+    }
+}
+
+pub(crate) fn boss() -> (String, String) {
+    let name = |variable| env::var(variable).ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "boss".to_owned());
+    (name("BOSS_SESSION"), name("BOSS_PANE"))
+}

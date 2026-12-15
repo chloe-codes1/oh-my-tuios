@@ -1,0 +1,360 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
+
+use serde_json::{Value, json};
+
+use crate::home::{Home, succeed, text};
+
+const MACOS: bool = cfg!(target_os = "macos");
+
+fn tuios(path: &str) -> String {
+    format!("{}/{path}", if MACOS { "Library/Application Support/tuios" } else { ".config/tuios" })
+}
+
+struct Mac {
+    home: Home,
+}
+
+impl Mac {
+    fn new() -> Self {
+        let home = Home::new();
+        for name in ["launchctl", "claude", "codex", "brew"] {
+            home.tool(name, "");
+        }
+        home.tool("tuios", r#"echo '{"windows": []}'"#);
+        symlink(env!("CARGO_BIN_EXE_omt"), home.tools().join("omt")).unwrap();
+        Self { home }
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let output = self.home.run(args);
+        succeed(&output);
+        text(&output)
+    }
+
+    fn fails(&self, args: &[&str]) -> String {
+        let output = self.home.run(args);
+        assert!(!output.status.success(), "{args:?}");
+        text(&output)
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.home.path.join(path)
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.path(path)).unwrap()
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        fs::create_dir_all(self.path(path).parent().unwrap()).unwrap();
+        fs::write(self.path(path), text).unwrap();
+    }
+
+    fn files(&self) -> BTreeMap<PathBuf, String> {
+        fn visit(folder: &Path, found: &mut BTreeMap<PathBuf, String>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() && !path.is_symlink() {
+                    visit(&path, found);
+                } else {
+                    let content = if path.is_symlink() {
+                        fs::read_link(&path).unwrap().display().to_string()
+                    } else {
+                        fs::read_to_string(&path).unwrap()
+                    };
+                    found.insert(path, content);
+                }
+            }
+        }
+        let mut found = BTreeMap::new();
+        visit(&self.home.path, &mut found);
+        found
+    }
+}
+
+#[test]
+fn install_fills_in_the_settings_for_every_agent() {
+    let mac = Mac::new();
+    mac.ok(&["install", "--user", "Alex", "--language", "Korean"]);
+    assert!(mac.read(".config/oh-my-tuios/boss-flow.md").contains("Use Korean when talking with Alex"));
+    for folder in [".claude/skills", ".agents/skills"] {
+        assert!(mac.read(&format!("{folder}/spin/SKILL.md")).contains("Alex's request"));
+        assert!(mac.path(&format!("{folder}/handoff/SKILL.md")).is_file());
+    }
+    assert!(mac.read(".codex/AGENTS.md").contains("/.config/oh-my-tuios/boss-flow.md"));
+    let calls = mac.home.calls();
+    assert!(
+        calls.contains("tuios integration install claude-code\n")
+            && calls.contains("tuios integration install codex\n")
+    );
+    let unfilled: Vec<_> = mac.files().into_iter().filter(|(_, content)| content.contains("{{")).collect();
+    assert!(unfilled.is_empty(), "{unfilled:?}");
+}
+
+#[test]
+fn only_the_chosen_modules_and_agents_are_installed() {
+    let mac = Mac::new();
+    mac.ok(&["install", "look", "--agents", "claude"]);
+    assert!(mac.path(&tuios("config.d/50-oh-my-tuios-look.toml")).is_file());
+    assert!(!mac.path(&tuios("config.d/50-oh-my-tuios-keys.toml")).exists());
+    assert!(!mac.path(".claude").exists());
+    mac.ok(&["install", "boss"]);
+    assert!(mac.path(".claude/skills/spin/SKILL.md").is_file());
+    assert!(!mac.path(".agents").exists() && !mac.path(".codex").exists());
+    let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
+    assert_eq!(settings["modules"], json!(["look", "boss"]));
+}
+
+#[test]
+fn a_second_install_changes_nothing() {
+    let mac = Mac::new();
+    mac.ok(&["install", "look", "keys", "shell", "agents", "boss", "rules", "guards", "--digest-hour", "7"]);
+    let before = mac.files();
+    mac.ok(&["install"]);
+    assert_eq!(mac.files(), before);
+}
+
+#[test]
+fn a_dry_run_changes_nothing() {
+    let mac = Mac::new();
+    assert!(
+        mac.ok(&["install", "boss", "agents", "plugins", "guards", "--dry-run", "--schedule"]).contains("would write")
+    );
+    assert!(mac.files().is_empty());
+    for change in ["integration install", "bootstrap", "plugin"] {
+        assert!(!mac.home.calls().contains(change), "{change}");
+    }
+    mac.ok(&["install"]);
+    let before = mac.files();
+    assert!(mac.ok(&["uninstall", "--dry-run"]).contains("would remove"));
+    assert_eq!(mac.files(), before);
+}
+
+#[test]
+fn uninstall_gives_back_the_files_you_had() {
+    let mac = Mac::new();
+    let theme = tuios("themes/one-dark-green.json");
+    let own_config = tuios("config.toml");
+    let settings = "{\n  \"model\": \"x\",\n  \"permissions\": {\n    \"allow\": [\n      \"Read\"\n    ]\n  }\n}\n";
+    for (path, text) in [
+        (".zshrc", "alias ll='ls -l'\n"),
+        (".claude/CLAUDE.md", "# Mine\n\n- Be brief.\n"),
+        (".claude/settings.json", settings),
+        (".codex/config.toml", "model = \"x\"\n\n[tui]\nanimations = false\n"),
+        (".agents/skills/handoff/SKILL.md", "my own handoff\n"),
+        (&theme, "my own theme"),
+        (&own_config, "[startup]\ntiled = false\n"),
+    ] {
+        mac.write(path, text);
+    }
+    let before = mac.files();
+    mac.ok(&["install", "look", "keys", "shell", "agents", "boss", "rules", "guards"]);
+    for path in [".zshrc", ".claude/CLAUDE.md", ".codex/config.toml"] {
+        let own = &before[&mac.path(path)];
+        assert!(mac.read(path) != *own && mac.read(path).contains(own), "{path}");
+    }
+    assert!(mac.read(".claude/settings.json").contains("git push"));
+    assert_eq!(mac.read(".agents/skills/handoff/SKILL.md"), "my own handoff\n");
+    assert_eq!(mac.read(&own_config), "[startup]\ntiled = false\n");
+    mac.ok(&["uninstall"]);
+    let mut after = mac.files();
+    assert!(after.remove(&mac.path(".config/oh-my-tuios/config.json")).is_some(), "the settings stay");
+    assert_eq!(after, before);
+}
+
+#[test]
+fn edits_outside_the_marked_block_survive() {
+    let mac = Mac::new();
+    mac.write(".zshrc", "one=1\n");
+    mac.ok(&["install", "shell"]);
+    mac.write(".zshrc", &format!("{}two=2\n", mac.read(".zshrc")));
+    mac.ok(&["install"]);
+    assert_eq!(mac.read(".zshrc").matches(">>> oh-my-tuios >>>").count(), 1);
+    mac.ok(&["uninstall"]);
+    assert_eq!(mac.read(".zshrc").split_whitespace().collect::<Vec<_>>(), ["one=1", "two=2"]);
+}
+
+#[test]
+fn a_linked_dotfile_stays_a_link() {
+    let mac = Mac::new();
+    mac.write("dotfiles/zshrc", "one=1\n");
+    symlink(mac.path("dotfiles/zshrc"), mac.path(".zshrc")).unwrap();
+    mac.ok(&["install", "shell"]);
+    assert!(mac.path(".zshrc").is_symlink());
+    assert!(mac.read("dotfiles/zshrc").contains("oh-my-tuios"));
+}
+
+#[test]
+fn an_edited_skill_is_backed_up_on_update_and_kept_on_uninstall() {
+    let mac = Mac::new();
+    mac.ok(&["install"]);
+    mac.write(".claude/skills/spin/SKILL.md", "edited once");
+    mac.ok(&["install"]);
+    let copies: Vec<String> =
+        mac.files().into_iter().filter(|(p, _)| p.display().to_string().contains(".bak-")).map(|(_, t)| t).collect();
+    assert_eq!(copies, ["edited once"]);
+    mac.write(".claude/skills/spin/SKILL.md", "edited twice");
+    mac.ok(&["uninstall"]);
+    assert_eq!(mac.read(".claude/skills/spin/SKILL.md"), "edited twice");
+}
+
+#[test]
+fn files_for_an_agent_you_dropped_are_removed() {
+    let mac = Mac::new();
+    mac.ok(&["install", "--agents", "claude,codex"]);
+    mac.ok(&["install", "--agents", "claude"]);
+    assert!(mac.path(".claude/skills/spin/SKILL.md").is_file());
+    assert!(!mac.path(".agents/skills/spin/SKILL.md").exists() && !mac.path(".codex/AGENTS.md").exists());
+}
+
+#[test]
+fn your_choice_about_codex_updates_is_respected() {
+    let mac = Mac::new();
+    mac.write(".codex/config.toml", "check_for_update_on_startup = true\n");
+    mac.ok(&["install"]);
+    assert_eq!(mac.read(".codex/config.toml"), "check_for_update_on_startup = true\n");
+}
+
+#[test]
+fn only_missing_plugins_are_added() {
+    let mac = Mac::new();
+    mac.write(".claude/settings.json", r#"{"enabledPlugins": {"pstack@cursor-plugins": true}}"#);
+    mac.write(".codex/config.toml", "[plugins.\"ponytail@ponytail\"]\nenabled = true\n");
+    mac.ok(&["install", "plugins"]);
+    let calls = mac.home.calls();
+    assert!(!calls.contains("claude plugin install pstack@") && !calls.contains("codex plugin add ponytail@"));
+    assert!(
+        calls
+            .contains("claude plugin marketplace add DietrichGebert/ponytail\nclaude plugin install ponytail@ponytail")
+    );
+    assert!(calls.contains("codex plugin add pstack@cursor-plugins") && !calls.contains("codex plugin add codex@"));
+}
+
+#[test]
+fn a_plugin_that_fails_does_not_stop_the_install() {
+    let mac = Mac::new();
+    mac.home.tool("claude", "echo offline >&2; exit 1");
+    assert!(mac.ok(&["install", "plugins", "boss"]).contains("was not added to claude: offline"));
+    assert!(mac.path(".claude/skills/spin/SKILL.md").is_file());
+}
+
+#[test]
+fn the_guard_hook_stops_an_unreviewed_codex_pane() {
+    let mac = Mac::new();
+    mac.ok(&["install", "guards"]);
+    let settings: Value = serde_json::from_str(&mac.read(".claude/settings.json")).unwrap();
+    let hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap().to_owned();
+    let answer = |command: &str| {
+        let mut shell = mac.home.command("/bin/sh");
+        let mut shell = shell.args(["-c", &hook]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let call = json!({"tool_name": "Bash", "tool_input": {"command": command}});
+        shell.stdin.take().unwrap().write_all(call.to_string().as_bytes()).unwrap();
+        succeed(&shell.wait_with_output().unwrap())
+    };
+    let denied: Value = serde_json::from_str(&answer("tuios start-agent codex -s work")).unwrap();
+    assert_eq!(denied["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert_eq!(answer("tuios start-agent 'codex --approve-for-me' -s work"), "");
+}
+
+#[test]
+fn the_shell_function_hides_warp_from_tuios() {
+    let mac = Mac::new();
+    if !Path::new("/bin/zsh").exists() {
+        return;
+    }
+    mac.ok(&["install", "shell"]);
+    mac.home.tool("tuios", "env");
+    let mut shell = mac.home.command("/bin/zsh");
+    shell.envs([("WARP_SESSION", "1"), ("TERM_PROGRAM", "WarpTerminal"), ("KEEP_ME", "yes")]);
+    let seen = succeed(&shell.args(["-c", "source ~/.zshrc; tuios ls"]).output().unwrap());
+    assert!(seen.contains("KEEP_ME=yes") && !seen.contains("WARP_") && !seen.contains("TERM_PROGRAM"), "{seen}");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn the_schedule_is_reloaded_only_when_it_changes_and_never_closes_panes() {
+    let mac = Mac::new();
+    let loads = || mac.home.calls().matches("launchctl bootstrap").count();
+    mac.ok(&["install", "--schedule", "--digest-hour", "7"]);
+    let digest = mac.read("Library/LaunchAgents/oh-my-tuios.digest.plist");
+    assert!(digest.contains("<string>tick</string>") && digest.contains("<integer>7</integer>"), "{digest}");
+    assert!(digest.contains(&format!("<string>{}/omt</string>", mac.home.tools().display())), "{digest}");
+    assert!(!mac.read("Library/LaunchAgents/oh-my-tuios.reap.plist").contains("--close"));
+    assert_eq!(loads(), 2);
+    mac.ok(&["install"]);
+    assert_eq!(loads(), 2);
+    mac.ok(&["install", "--digest-hour", "8"]);
+    assert_eq!(loads(), 3);
+    mac.ok(&["uninstall"]);
+    assert_eq!(fs::read_dir(mac.path("Library/LaunchAgents")).unwrap().count(), 0);
+}
+
+#[test]
+fn doctor_says_what_is_missing_and_how_to_fix_it() {
+    let mac = Mac::new();
+    mac.ok(&["install"]);
+    fs::remove_file(mac.home.tools().join("tuios")).unwrap();
+    assert!(mac.fails(&["doctor"]).contains("FAIL  tuios is missing. Run brew install tuios"));
+    mac.home.tool("tuios", r#"echo '{"windows": [{"window_id": "a", "custom_name": "boss", "agent_state": "idle"}]}'"#);
+    mac.home.tool("codex", r#"case "$*" in *untrusted*) exit 2;; esac"#);
+    let report = mac.ok(&["doctor"]);
+    assert!(report.contains("ok    An agent runs in the boss pane") && report.contains("warn  This Codex version"));
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_installs_only_the_programs_that_are_missing() {
+    let mac = Mac::new();
+    let tuios = mac.home.tools().join("tuios");
+    fs::remove_file(&tuios).unwrap();
+    let tuios = tuios.display();
+    let script = format!(
+        r#"case "$*" in "list "*) exit 1;; "install tuios") printf '#!/bin/sh\n' > '{tuios}'; chmod +x '{tuios}';; esac"#
+    );
+    mac.home.tool("brew", &script);
+    mac.ok(&["setup", "--yes", "--user", "Alex"]);
+    let calls = mac.home.calls();
+    assert!(calls.contains("brew install tuios\n") && calls.contains("--cask font-jetbrains-mono-nerd-font\n"));
+    assert!(!calls.contains("--cask claude-code"));
+    assert!(mac.path(".claude/skills/spin/SKILL.md").is_file());
+    assert!(!mac.path(".claude/settings.json").exists(), "the guards are never added without a yes");
+}
+
+#[test]
+fn setup_needs_a_person_or_yes() {
+    let mac = Mac::new();
+    mac.fails(&["setup"]);
+    assert!(mac.files().is_empty());
+}
+
+#[test]
+fn the_boss_is_opened_once() {
+    let mac = Mac::new();
+    assert!(mac.fails(&["boss"]).contains("omt install boss"));
+    mac.ok(&["install"]);
+    mac.ok(&["boss"]);
+    let calls = mac.home.calls();
+    assert!(calls.contains("tuios start-agent claude -s boss --name boss") && calls.contains("board -- "), "{calls}");
+    fs::remove_file(mac.home.log()).unwrap();
+    let windows = json!({"windows": [{"window_id": "a", "custom_name": "boss", "agent_state": "idle"},
+                                     {"window_id": "b", "custom_name": "board"}]});
+    mac.home.tool("tuios", &format!("echo '{windows}'"));
+    mac.ok(&["boss"]);
+    assert!(!mac.home.calls().contains("start-agent") && !mac.home.calls().contains("new-window"));
+}
+
+#[test]
+fn wrong_settings_are_refused_before_anything_changes() {
+    let mac = Mac::new();
+    for wrong in [["--digest-hour", "24"], ["--timezone", "Mars/Base"], ["--agents", "gemini"], ["nonsense", "look"]] {
+        mac.fails(&["install", wrong[0], wrong[1]]);
+    }
+    assert!(mac.files().is_empty());
+}

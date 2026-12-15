@@ -1,0 +1,98 @@
+use std::{
+    env,
+    fs::{File, OpenOptions},
+    io::{ErrorKind, Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result};
+use jiff::ZonedDateTime;
+
+use super::model::{Change, Event, Ledger};
+use crate::{config, lock, time};
+
+#[derive(Debug, Clone)]
+pub(crate) struct Store {
+    path: PathBuf,
+    custom: bool,
+}
+
+impl Store {
+    pub(crate) fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into(), custom: true }
+    }
+
+    pub(crate) fn from_env() -> Self {
+        match env::var("BOSS_LEDGER") {
+            Ok(path) if !path.is_empty() => Self::new(config::expand_home(&path)),
+            _ => Self { path: config::home().join(".local/state/boss/requests.jsonl"), custom: false },
+        }
+    }
+
+    /// The path, when another program would not find the ledger by default.
+    pub(crate) fn custom_path(&self) -> Option<&Path> {
+        self.custom.then_some(self.path.as_path())
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn read(&self) -> Result<Ledger> {
+        let mut file = match File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Ledger::default()),
+            Err(error) => return Err(error).with_context(|| format!("opening {}", self.path.display())),
+        };
+        file.lock_shared()?;
+        Ok(replay(&mut file)?.0)
+    }
+
+    pub(crate) fn transact(
+        &self,
+        now: &ZonedDateTime,
+        decide: impl FnOnce(&Ledger) -> Result<Option<Change>>,
+    ) -> Result<(Ledger, Option<Change>)> {
+        if let Some(folder) = self.path.parent() {
+            lock::private_folder(folder)?;
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(&self.path)
+            .with_context(|| format!("opening {}", self.path.display()))?;
+        file.lock()?;
+        let (mut ledger, complete) = replay(&mut file)?;
+        let Some(change) = decide(&ledger)? else { return Ok((ledger, None)) };
+        let event = Event { change: change.clone(), at: time::stamp(now) };
+        let mut line = serde_json::to_vec(&event)?;
+        line.push(b'\n');
+        ledger.apply(event)?;
+        file.set_len(complete)?;
+        file.write_all(&line)?;
+        file.sync_all()?;
+        Ok((ledger, Some(change)))
+    }
+}
+
+/// Returns the state and the length of the complete lines. A last line without a newline is an
+/// interrupted write, so it does not count. Any other damage is an error.
+fn replay(file: &mut File) -> Result<(Ledger, u64)> {
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let mut ledger = Ledger::default();
+    let mut complete = 0;
+    for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        let context = || format!("invalid ledger record at line {}", index + 1);
+        let event: Event = serde_json::from_slice(line).with_context(context)?;
+        ledger.apply(event).with_context(context)?;
+        complete += line.len();
+    }
+    Ok((ledger, u64::try_from(complete)?))
+}

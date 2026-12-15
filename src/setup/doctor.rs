@@ -1,0 +1,97 @@
+use std::{env, time::Duration};
+
+use anyhow::{Result, bail};
+
+use super::{
+    agent::{find, run},
+    modules::tuios_settings,
+    schedule,
+};
+use crate::{
+    config::{self, Agent, Module, Settings},
+    tuios::{self, Cli},
+};
+
+#[derive(Default)]
+struct Report {
+    failures: usize,
+}
+
+impl Report {
+    fn require(&mut self, passed: bool, good: &str, bad: &str) {
+        self.failures += usize::from(!passed);
+        println!("{}", if passed { format!("ok    {good}") } else { format!("FAIL  {bad}") });
+    }
+}
+
+fn suggest(passed: bool, good: &str, bad: &str) {
+    println!("{}", if passed { format!("ok    {good}") } else { format!("warn  {bad}") });
+}
+
+pub(crate) fn doctor(settings: &Settings) -> Result<()> {
+    let mut report = Report::default();
+    if settings.modules.is_empty() {
+        println!("Nothing is installed yet. Run omt setup");
+    }
+    report.require(find("tuios").is_some(), "tuios is installed", "tuios is missing. Run brew install tuios");
+    let hooks_path = env::var_os("PATH").unwrap_or_default();
+    let reachable = env::split_paths(&hooks_path).any(|folder| folder.join("omt").is_file());
+    report.require(reachable, "omt is on PATH", "omt is not on PATH, so agents cannot run it. Open a new terminal");
+    for (module, name) in [(Module::Look, "look"), (Module::Keys, "keys"), (Module::Boss, "boss")] {
+        if settings.modules.contains(&module) {
+            report.require(
+                tuios_settings(name).is_file(),
+                &format!("tuios settings for {name} are in place"),
+                &format!("tuios settings for {name} are missing. Run omt install"),
+            );
+        }
+    }
+    for agent in &settings.agents {
+        let program = agent.program();
+        let installed = agent.is_installed();
+        report.require(installed, &format!("{program} is installed"), &format!("{program} is missing. Run omt setup"));
+        if installed {
+            report.require(
+                agent.is_logged_in(),
+                &format!("{program} is logged in"),
+                &format!("{program} is not logged in. Run {}", agent.login()),
+            );
+        }
+    }
+    if settings.agents.contains(&Agent::Codex) && Agent::Codex.is_installed() {
+        suggest(
+            run("codex", &["--ask-for-approval", "untrusted", "--version"]).is_ok(),
+            "Agents can start Codex panes",
+            "This Codex version rejects an option that tuios can add when an agent starts Codex. Open Codex panes \
+             yourself. See docs/troubleshooting.md",
+        );
+    }
+    if settings.modules.contains(&Module::Boss) {
+        boss();
+    }
+    if report.failures > 0 {
+        bail!("{} of the checks failed", report.failures);
+    }
+    Ok(())
+}
+
+fn boss() {
+    let (session, name) = config::boss();
+    let windows = tuios::windows(&Cli::with_timeout(Duration::from_secs(30)), &session).unwrap_or_default();
+    let boss = windows.iter().find(|window| window.custom_name == name);
+    suggest(boss.is_some(), "The boss pane exists", "No boss pane. Run omt boss");
+    if let Some(boss) = boss {
+        suggest(
+            boss.has_agent(),
+            "An agent runs in the boss pane",
+            "No agent runs in the boss pane. Start claude or codex there",
+        );
+    }
+    if cfg!(target_os = "macos") {
+        suggest(
+            schedule::all_loaded(),
+            "The schedule is loaded",
+            "No schedule. Run omt install --schedule for a morning digest",
+        );
+    }
+}
