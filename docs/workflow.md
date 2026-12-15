@@ -1,0 +1,59 @@
+# Workflow
+
+This page follows one request from start to finish. Your boss agent runs these commands for you. You can run any of them yourself.
+
+## 1. Register
+
+```sh
+boss-request add "Fix the flaky login test" --title "Flaky login test" --next-action "Reproduce it"
+# R-001
+```
+
+Quick questions do not need a request. Register work when an agent promises an outcome, delegates, or has to wait.
+
+## 2. Delegate
+
+```sh
+boss-spin R-001 --cwd ~/code/app --brief brief.md
+```
+
+This opens a task boss in an empty tab of the `requests` session and records it as the owner. Other placements:
+
+| Option | Where the work goes |
+| --- | --- |
+| (none) | `requests`, then `requests-2` and so on when the tabs are full |
+| `--big NAME` | A new session of its own |
+| `--session NAME` | An existing session |
+| `--session NAME --reuse-pane PANE_ID` | An agent that is already running |
+| `--worker NAME --brief FILE` | A helper beside the task boss |
+
+## 3. Track
+
+```sh
+boss-request step R-001 add "Reproduce locally" --state doing
+boss-request step R-001 done s1
+boss-request update R-001 --status waiting_on_me --actor "Alex" --next-action "Retry or fix the race? I suggest the fix."
+```
+
+| Status | Waiting for |
+| --- | --- |
+| `open` | The agent |
+| `waiting_on_me` | Your decision |
+| `waiting_external` | Another person, CI or a review |
+| `done` | Nobody. The result was delivered |
+
+`boss-request snooze R-001 --follow-up 2026-12-20T09:00` puts a decision off.
+
+## 4. Report, deliver, see
+
+```sh
+boss-request report R-001 --summary "Fixed a race in the session cookie" --evidence "app/pull/42"
+boss-request deliver R-001   # the boss told you
+boss-request seen R-001      # you acknowledged it
+```
+
+These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen. `boss-request reopen R-001` continues a finished request.
+
+## 5. Clean up
+
+`/done R-001` marks the result as seen, asks each finished agent to save what it learned, and closes its panes. Panes that are busy, waiting for input, focused, or tied to another open request stay open.

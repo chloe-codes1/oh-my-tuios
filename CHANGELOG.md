@@ -1,0 +1,14 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+
+- `omt setup`, `install`, `doctor`, `boss` and `uninstall`.
+- `look`: theme, layout and sidebar for tuios.
+- `keys`: tmux keys on `ctrl+a` with vim movement and a boss popup.
+- `shell`: PATH setup and a tuios function that hides Warp variables.
+- `agents`: tuios integration and the `capture`, `handoff` and `tuios-doctor` skills.
+- `boss`: request ledger, delegation, live board, digest and pane report, with the `spin`, `here`, `done` and `adopt` skills.
