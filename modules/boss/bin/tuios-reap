@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Prepare and close acknowledged tuios agent panes after capture."""
+
+import argparse
+import fcntl
+import json
+import os
+import shutil
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = os.path.expanduser("~")
+STATE_DIR = os.path.join(HOME, ".local", "state", "tuios-reap")
+SEEN_PATH = os.path.join(STATE_DIR, "exited-first-seen.json")
+LOG_PATH = os.path.join(STATE_DIR, "reap.log")
+KEEP_PATH = os.path.join(HOME, ".config", "tuios-reap", "keep")
+DEFAULT_HOURS = 12
+REST_STATES = ("done", "idle")
+TUIOS = shutil.which("tuios") or "/opt/homebrew/bin/tuios"
+LEDGER = Path(__file__).resolve().with_name("boss-request")
+
+
+def tuios_json(*args):
+    out = subprocess.run([TUIOS, *args, "--json"], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError("tuios %s failed: %s" % (" ".join(args), out.stderr.strip()))
+    data = json.loads(out.stdout or "[]")
+    if isinstance(data, dict):
+        data = data.get("agents") or data.get("windows") or data.get("sessions") or []
+    return data
+
+
+def load_keep():
+    try:
+        with open(KEEP_PATH) as fh:
+            return {line.split("#")[0].strip() for line in fh if line.split("#")[0].strip()}
+    except FileNotFoundError:
+        return set()
+
+
+def kept(window_id, name, keep):
+    return any(window_id.startswith(k) or name == k for k in keep)
+
+
+def pid_alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def agent_reason(agent, now, hours, keep):
+    wid, name = agent.get("window_id", ""), agent.get("name") or ""
+    if kept(wid, name, keep):
+        return None
+    if agent.get("state") not in REST_STATES:
+        return None
+    if agent.get("finished_unread") or agent.get("needs_you") or agent.get("focused"):
+        return None
+    if agent.get("draft_held") or agent.get("queued") or agent.get("subagents"):
+        return None
+    at = agent.get("agent_state_at") or 0
+    if not at:
+        return None
+    age = (now - at / 1e9) / 3600
+    if age <= hours:
+        return None
+    return "agent %s %.0fh" % (agent.get("state"), age)
+
+
+def exited_reason(window, now, hours, keep, seen):
+    wid, name = window.get("window_id", ""), window.get("display_name") or ""
+    flags = ("focused", "finished_unread", "needs_you", "draft_held", "queued", "subagents")
+    if kept(wid, name, keep) or any(window.get(flag) for flag in flags):
+        return None
+    if window.get("agent_state") not in (None, "none") or pid_alive(window.get("pid")):
+        seen.pop(wid, None)
+        return None
+    first = seen.setdefault(wid, now)
+    age = (now - first) / 3600
+    if age <= hours:
+        return None
+    return "exited, seen dead %.0fh" % age
+
+
+def ledger_json(*args):
+    result = subprocess.run([LEDGER, *args, "--json"],
+                            capture_output=True, text=True, timeout=10, check=True)
+    return json.loads(result.stdout)
+
+
+def acknowledged_requests(session, pane):
+    if not session or not pane:
+        return []
+    rows = ledger_json("lookup", "--session", session, "--pane", pane)
+    if not isinstance(rows, list):
+        raise ValueError("Expected a list from boss-request lookup")
+    for row in rows:
+        reports = row["results"]
+        if row["status"] != "done" or not reports or not reports[-1]["seen_at"]:
+            return []
+    return rows
+
+
+def capture_state(rows, pane):
+    states = [row["results"][-1].get("captures", {}).get(pane, {}).get("status") for row in rows]
+    if all(state in ("captured", "skipped") for state in states):
+        return "ready"
+    return "pending" if all(states) else "needs-capture"
+
+
+def pane_snapshot(session, pane):
+    agents = tuios_json("list-agents", "-s", session)
+    windows = tuios_json("list-windows", "-s", session)
+    agent = next((row for row in agents if row.get("window_id") == pane), None)
+    window = next((row for row in windows if row.get("window_id") == pane), None)
+    return agent, window
+
+
+def capture_agent_alive(agent, window):
+    programs = {"codex": "codex", "claude-code": "claude"}
+    program = programs.get(agent.get("harness_id"))
+    foreground = window.get("foreground_cmd") or agent.get("foreground") or ""
+    return bool(program and Path(foreground).name == program and pid_alive(window.get("pid")))
+
+
+def capture_relay(session, pane, ledger_path, hours):
+    os.environ["BOSS_LEDGER"] = ledger_path
+    relay = os.getenv("TUIOS_PANE_ID")
+    _, window = pane_snapshot(session, relay)
+    if not window or window.get("custom_name") != f"capture-{pane[:8]}" or relay == pane:
+        raise ValueError("Run capture from its temporary relay pane")
+    try:
+        agent, window = pane_snapshot(session, pane)
+        if not agent or not window or not capture_agent_alive(agent, window) or window.get("focused"):
+            return
+        if not agent_reason(agent, time.time(), float(hours), load_keep()):
+            return
+        args = ["--session", session, "--pane", pane]
+        claim = subprocess.run([LEDGER, "capture-prompt", *args], capture_output=True,
+                               text=True, timeout=10, check=True)
+        targets = json.loads(claim.stdout)
+        if not targets:
+            return
+        commands = [shlex.join([str(LEDGER), "capture", rid, "--result", result, *args])
+                    for rid, result in targets.items()]
+        prompt = (
+            "Before this pane is closed, save any non-obvious findings, decisions or lessons "
+            "from your work. Use your capture skill if you have one, otherwise the project's "
+            "memory or notes. Keep secrets and customer data out of capture "
+            "files and ledger notes. Record an outcome for each command below. Append "
+            "--captured with the path you saved to, or --skipped with a one-line reason. "
+            f"Use the ledger at {ledger_path} (set BOSS_LEDGER). Run each command separately, "
+            "then reply done.\n" + "\n".join(commands)
+        )
+        result = subprocess.run([TUIOS, "ask-agent", "-s", session, "-w", pane, "--ready-timeout", "30000",
+                                 "--timeout", "600000", "--lines", "1", "--", prompt],
+                                capture_output=True, text=True)
+        if result.returncode:
+            with open(LOG_PATH, "a") as stream:
+                stream.write(json.dumps({"session": session, "window": pane, "request_ids": list(targets),
+                                         "status": "capture-handoff-unconfirmed"}) + "\n")
+    finally:
+        subprocess.run([TUIOS, "close-window", "-s", session, relay], capture_output=True)
+
+
+def launch_capture(session, pane, hours):
+    ledger_path = Path(os.getenv("BOSS_LEDGER") or Path.home() / ".local/state/boss/requests.jsonl")
+    subprocess.run([TUIOS, "new-window", "-s", session, "--no-focus", "--print-id",
+                    f"capture-{pane[:8]}", "--", str(Path(__file__).resolve()), "--capture-relay",
+                    session, pane, str(ledger_path.expanduser().resolve()), str(hours)],
+                   capture_output=True, text=True, timeout=10, check=True)
+
+
+def self_test():
+    now = 1_000_000.0
+    old = int((now - 13 * 3600) * 1e9)
+    fresh = int((now - 1 * 3600) * 1e9)
+    base = {"window_id": "aaaa1111", "name": "x", "state": "done", "agent_state_at": old}
+    assert agent_reason(base, now, 12, set())
+    assert agent_reason({**base, "agent_state_at": fresh}, now, 12, set()) is None
+    assert agent_reason({**base, "state": "working"}, now, 12, set()) is None
+    assert agent_reason({**base, "finished_unread": True}, now, 12, set()) is None
+    assert agent_reason({**base, "needs_you": True}, now, 12, set()) is None
+    assert agent_reason({**base, "queued": 1}, now, 12, set()) is None
+    assert agent_reason(base, now, 12, {"aaaa"}) is None
+    assert agent_reason(base, now, 12, {"x"}) is None
+    seen = {}
+    dead = {"window_id": "bbbb", "agent_state": "none", "pid": 0}
+    assert exited_reason(dead, now, 12, set(), seen) is None and seen["bbbb"] == now
+    assert exited_reason(dead, now + 13 * 3600, 12, set(), seen)
+    alive = {"window_id": "bbbb", "agent_state": "none", "pid": os.getpid()}
+    assert exited_reason(alive, now, 12, set(), seen) is None and "bbbb" not in seen
+    print("self-test ok")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--hours", type=float, default=DEFAULT_HOURS)
+    ap.add_argument("--close", action="store_true", help="close panes; without it, only log what would close")
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--request", help="check only panes linked to this acknowledged request for /done")
+    args = ap.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.hours >= DEFAULT_HOURS:
+        ap.error(f"--hours must be at least {DEFAULT_HOURS}")
+
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(os.path.join(STATE_DIR, "run.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return reap(args)
+
+
+def reap(args):
+    now = time.time()
+    keep = load_keep()
+    try:
+        with open(SEEN_PATH) as fh:
+            seen = json.load(fh)
+    except (OSError, ValueError):
+        seen = {}
+
+    targets = []
+    minimum_hours = 0 if args.request else args.hours
+    selected = None
+    if args.request:
+        row = ledger_json("show", args.request)
+        selected = {(part["session"], part["pane"]) for part in [row, *row["workers"]] if part["pane"]}
+    active_agents = set()
+    for agent in tuios_json("list-agents", "--all-sessions"):
+        pair = agent.get("session"), agent.get("window_id")
+        active_agents.add(pair)
+        if selected is not None and pair not in selected:
+            continue
+        reason = agent_reason(agent, now, minimum_hours, keep)
+        if reason or args.request:
+            targets.append((agent.get("session"), agent.get("window_id"), agent.get("name"), reason,
+                             agent.get("harness_id"), agent.get("agent_session_id"), agent.get("cwd"), False))
+
+    live = set()
+    for session in tuios_json("list-sessions"):
+        sname = session.get("name")
+        for window in tuios_json("list-windows", "-s", sname):
+            live.add(window.get("window_id"))
+            pair = sname, window.get("window_id")
+            if pair in active_agents or (selected is not None and pair not in selected):
+                continue
+            reason = exited_reason(window, now, minimum_hours, keep, seen)
+            if reason or args.request:
+                targets.append((sname, window.get("window_id"), window.get("display_name"), reason,
+                                None, None, window.get("cwd"), True))
+    seen = {k: v for k, v in seen.items() if k in live}
+
+    mode = "close" if args.close else "dry-run"
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    lines = []
+    would_close = 0
+    for sname, wid, name, reason, harness, sid, cwd, exited in targets:
+        rows = acknowledged_requests(sname, wid)
+        if not rows or args.request and args.request not in {row["id"] for row in rows}:
+            continue
+        record = {"at": stamp, "mode": mode, "session": sname, "window": wid, "name": name,
+                  "reason": (reason + "; " if reason else "") + "latest results acknowledged",
+                  "request_ids": [row["id"] for row in rows], "harness": harness,
+                  "agent_session_id": sid, "cwd": cwd}
+        status = "agent-exited"
+        if not exited:
+            agent, window = pane_snapshot(sname, wid)
+            if not window:
+                continue
+            if not agent or not capture_agent_alive(agent, window):
+                exited = True
+            elif window.get("focused") or not agent_reason(agent, time.time(), minimum_hours, load_keep()):
+                if args.request:
+                    lines.append(json.dumps(dict(record, status="pane-not-ready"), ensure_ascii=False))
+                continue
+        if not exited:
+            rows = acknowledged_requests(sname, wid)
+            if not rows or args.request and args.request not in {row["id"] for row in rows}:
+                continue
+            record["request_ids"] = [row["id"] for row in rows]
+            state = capture_state(rows, wid)
+            status = {"ready": "would-close", "pending": "capture-pending",
+                      "needs-capture": "would-request-capture"}[state]
+            if state == "needs-capture" and args.close:
+                launch_capture(sname, wid, minimum_hours)
+                status = "capture-requested"
+            if state == "ready":
+                would_close += 1
+        if status == "would-close" and args.close:
+            with open(LOG_PATH, "a") as fh:
+                fh.write(json.dumps(dict(record, status="closing"), ensure_ascii=False) + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+            res = subprocess.run([TUIOS, "close-window", "-s", sname, wid], capture_output=True, text=True)
+            status = "closed" if res.returncode == 0 else "close-failed: %s" % res.stderr.strip()
+            if res.returncode == 0:
+                seen.pop(wid, None)
+        lines.append(json.dumps(dict(record, status=status), ensure_ascii=False))
+
+    with open(SEEN_PATH, "w") as fh:
+        json.dump(seen, fh)
+    with open(LOG_PATH, "a") as fh:
+        for line in lines:
+            fh.write(line + "\n")
+    print(f"{stamp} {mode}: {would_close} eligible to close, {len(lines)} listed")
+    for line in lines:
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:2] == ["--capture-relay"] and len(sys.argv) == 6:
+            sys.exit(capture_relay(*sys.argv[2:]))
+        sys.exit(main())
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"tuios-reap: {error}")
