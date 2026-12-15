@@ -1,0 +1,10 @@
+{
+  "id": "one-dark-green",
+  "base": "one_dark",
+  "chrome": {
+    "accent": "#3fb950",
+    "accent_bright": "#7ee787",
+    "success": "#56d364",
+    "info": "#2ea043"
+  }
+}

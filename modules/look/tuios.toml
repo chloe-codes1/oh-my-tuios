@@ -1,0 +1,35 @@
+# oh-my-tuios: look. Anything you set in your own config.toml wins over this file.
+
+[startup]
+tiled = true
+daemon = true
+layout = "master-stack"          # main pane on the left, helpers on the right
+
+[appearance]
+theme = "one-dark-green"
+master_position = "left"
+master_ratio = 50
+master_count = 1
+session_border = true
+motion = "none"                  # fewer redraws, less flicker
+max_fps = 30
+dock_workspace_tab_format = "{index} {name}"
+dock_workspace_label_max = 22    # boss-spin shortens tab titles to fit this
+
+[appearance.sidebar]
+enabled = true
+position = "left"
+sections = "sessions:25,terminals,files:25,agents:34"
+agent_rest_fold = "off"          # keep resting agents visible
+marquee = false
+
+[dock]
+left = ["mode", "workspaces"]
+center = []                      # leaves room for tab names
+right = ["notifications", "session-controls"]
+
+[daemon]
+resume_agents = "auto"           # reopen agent conversations after a restart
+
+[agents]
+fold_working = true
