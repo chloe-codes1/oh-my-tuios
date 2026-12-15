@@ -1,0 +1,38 @@
+# oh-my-tuios: keys. tmux preset with ctrl+a, plus vim-style movement.
+# Anything you set in your own config.toml wins over this file.
+
+[keybindings]
+leader_key = "ctrl+a"
+preset = "tmux"
+
+[keybindings.prefix_mode]
+split_horizontal = ["\"", "-"]
+split_vertical = ["%", "|", "\\"]
+focus_down = ["down", "j"]
+focus_up = ["up", "k"]
+terminal_focus_left = ["left", "h"]
+terminal_focus_right = ["right", "l"]
+prefix_detach = ["d", "q", "D"]
+prefix_quit = []
+prefix_debug = []
+prefix_session_switcher = ["w", "s"]
+goto_picker = ["g", "G"]
+prefix_next_finished = ["o", "O"]
+prefix_mail = ["m"]
+prefix_inbox = ["i"]
+toggle_scratch = ["S"]
+prefix_keybinds = ["K"]
+command_palette = [":"]
+rename_workspace = [",", "T"]
+rename_session = ["$", "W"]
+prefix_rename_window = ["P"]
+open_settings = ["C"]
+reload_config = ["r"]
+last_session = ["b", "L"]
+prefix_toggle_sidebar = ["<"]
+
+[[keybindings.command]]
+key = "prefix+M"
+type = "popup"
+command = "tuios pane-view -s boss -w boss"
+description = "boss popup"
