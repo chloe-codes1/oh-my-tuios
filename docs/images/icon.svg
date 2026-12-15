@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 18 220 220" role="img" aria-labelledby="title">
+  <title id="title">Omt, a terminal pane with a face and a tie</title>
+  <g fill="#2f9e44">
+    <rect x="104" y="184" width="24" height="40" rx="12"/>
+    <rect x="192" y="184" width="24" height="40" rx="12"/>
+  </g>
+  <rect x="72" y="24" width="176" height="176" rx="44" fill="#51cf66"/>
+  <g fill="#1e2127">
+    <circle cx="142" cy="40" r="5"/><circle cx="160" cy="40" r="5"/><circle cx="178" cy="40" r="5"/>
+    <rect x="88" y="56" width="144" height="116" rx="28"/>
+  </g>
+  <g fill="none" stroke="#f8f9fa" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M118 88l22 18-22 18" stroke-width="12"/>
+    <path d="M146 141q14 13 28 0" stroke-width="7"/>
+  </g>
+  <rect x="180" y="84" width="22" height="44" rx="5" fill="#f8f9fa"/>
+  <path d="M151 178h18l-4 13 8 25-13 14-13-14 8-25z" fill="#ff6b6b" stroke="#ff6b6b" stroke-width="4" stroke-linejoin="round"/>
+</svg>

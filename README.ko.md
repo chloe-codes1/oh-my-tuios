@@ -1,4 +1,8 @@
-# oh-my-tuios
+<p align="center">
+  <img src="docs/images/logo.svg" width="240" alt="빨간 넥타이를 매고 윙크하는 초록색 터미널 캐릭터 Omt와 작은 helper 둘">
+</p>
+
+<h1 align="center">oh-my-tuios</h1>
 
 **Agent-native 엔지니어링을 위한 [tuios](https://github.com/Gaurav-Gosain/tuios) 설정 모음.** 아무 설정이 없는 Mac에서 시작해, boss agent 하나가 다른 agent들을 움직이고 내가 결과를 볼 때까지 요청을 닫지 않는 터미널까지 만듭니다.
 
