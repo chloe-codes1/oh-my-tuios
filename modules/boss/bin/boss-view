@@ -1,0 +1,709 @@
+#!/usr/bin/env python3
+import argparse
+import curses
+from dataclasses import dataclass
+from datetime import date, datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unicodedata
+from uuid import UUID
+from time import monotonic
+
+from bossconfig import BOSS, SETTINGS, ZONE
+
+
+USER = SETTINGS["user_name"].casefold()
+
+
+def clean(value):
+    return " ".join("".join(c if c.isprintable() else " " for c in value).split())
+
+
+def run(*args):
+    try:
+        proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(f"{args[0]}: {error}") from error
+    if proc.returncode:
+        raise ValueError(clean(proc.stderr) or f"{args[0]} exited with {proc.returncode}")
+    return proc.stdout
+
+
+def snapshot():
+    sibling = Path(__file__).resolve().with_name("boss-request")
+    rows = json.loads(run(str(sibling) if sibling.exists() else "boss-request", "list", "--json"))
+    if not isinstance(rows, list):
+        raise ValueError("Expected a request list from boss-request")
+    try:
+        agents = json.loads(run("tuios", "list-agents", "--all", "--all-sessions", "--json"))["agents"]
+        if not isinstance(agents, list):
+            raise ValueError("Expected a pane list")
+        live = {(agent["session"], agent["window_id"]): agent for agent in agents}
+    except (ValueError, KeyError, TypeError):
+        live = None
+    return rows, live
+
+
+def timestamp(value):
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=ZONE)
+    return parsed.astimezone(ZONE)
+
+
+def reached(value, now, deadline=False):
+    if not value:
+        return False
+    if len(value) == 10:
+        day = date.fromisoformat(value)
+        return now.date() > day if deadline else now.date() >= day
+    when = timestamp(value)
+    return now > when if deadline else now >= when
+
+
+def target(row):
+    return row.get("session", ""), row.get("pane", "")
+
+
+def results(row):
+    return row.get("results") or ([row] if row.get("summary") or row.get("evidence") else [])
+
+
+def unseen_results(row):
+    return [result for result in results(row) if not result.get("seen_at")]
+
+
+def signals(row, live, now, daily=False):
+    flags = ["Unseen result"] if unseen_results(row) else []
+    if row["status"] == "done":
+        return flags
+    follow = row.get("follow_up", "")
+    follow_due = reached(follow, now)
+    snooze = row.get("snoozed_until", "")
+    if snooze and not reached(snooze, now):
+        return flags
+    if row["status"] == "waiting_on_me" and (not follow or follow_due):
+        flags.append("Decision")
+    due = row.get("due", "")
+    if reached(due, now, deadline=True):
+        flags.append("Overdue")
+    elif daily and due and timestamp(due).date() == now.date():
+        flags.append("Due today")
+    if follow_due:
+        flags.append("Follow-up")
+    elif daily and follow and timestamp(follow).date() == now.date() and row["status"] != "waiting_on_me":
+        flags.append("Later today")
+    if not all(target(row)):
+        flags.append("Assign owner")
+    elif live is not None and target(row) not in live:
+        flags.append("Reassign owner")
+    return flags
+
+
+def short(value):
+    try:
+        return str(UUID(value))[:8]
+    except ValueError:
+        return clean(value)
+
+
+def details(row, flags):
+    parts = [row["ask"]]
+    if "Unseen result" in flags:
+        parts.extend(result.get("summary") or result["evidence"] for result in unseen_results(row))
+    for label, key in (("next", "next_action"), ("actor", "actor")):
+        if row["status"] != "done" and row.get(key):
+            parts.append(f"{label}: {row[key]}")
+    if "Overdue" in flags or "Due today" in flags:
+        parts.append("due " + row["due"])
+    if "Follow-up" in flags or "Later today" in flags:
+        parts.append("follow-up " + row["follow_up"])
+    return " | ".join(clean(part) for part in parts)
+
+
+def digest(rows, live, now):
+    lines = [f"Open requests: {sum(row['status'] != 'done' for row in rows)}"]
+    if live is None and any(all(target(row)) and row["status"] != "done" for row in rows):
+        lines.append("Owner liveness unknown (tuios unavailable)")
+    order = ("Decision", "Unseen result", "Overdue", "Due today", "Follow-up",
+             "Later today", "Assign owner", "Reassign owner")
+    items = []
+    for row in rows:
+        flags = sorted(signals(row, live, now, daily=True), key=order.index)
+        if flags:
+            items.append((order.index(flags[0]), f"{', '.join(flags)} | {short(row['id'])} | {details(row, flags)}"))
+    lines.extend(item[1] for item in sorted(items, key=lambda item: item[0]))
+    return lines
+
+
+@dataclass
+class Line:
+    key: tuple
+    text: str
+    pane: tuple = ()
+    row: dict = None
+    tone: int = 0
+    dim_at: int = -1
+    badge: tuple = ()
+
+    @property
+    def selectable(self):
+        return bool(self.pane or self.row)
+
+
+def location(pair, live):
+    session, pane = pair
+    if not pane:
+        return f" [{clean(session)}]" if session else ""
+    agent = live.get(pair) if live is not None else None
+    state = "unknown" if live is None else "missing"
+    if agent is not None:
+        state = agent.get("state") or "live"
+    name = agent.get("name", "") if agent else ""
+    label = f" {clean(name)}" if name and name != pane else ""
+    return f" [{clean(session)}/{short(pane)}{label}, {clean(state)}]"
+
+
+def tree(rows, live, now, history=False):
+    boss = next((pair for pair, agent in (live or {}).items()
+                 if pair[0] == BOSS[0] and agent.get("name") == BOSS[1]), BOSS)
+    lines = [Line(("boss",), "Boss" + location(boss, live), boss)]
+    for row in rows:
+        flags = signals(row, live, now)
+        if row["status"] == "done" and not flags and not history:
+            continue
+        pair = target(row)
+        key = ("task", row["id"])
+        progress = row.get("summary") if row["status"] == "done" else row.get("next_action") or row.get("summary")
+        text = f"  {short(row['id'])} {clean(row['ask'])} ({row['status']})" + location(pair, live)
+        if progress:
+            text += " | " + clean(progress)
+        lines.append(Line(key, text, pair, row))
+        for worker in row.get("workers", []):
+            pair = target(worker)
+            name = worker["name"]
+            progress = clean(worker.get("progress", ""))
+            text = f"    {clean(name)} | {progress}" + location(pair, live)
+            lines.append(Line((*key, name, *pair), text, pair, row))
+    return lines
+
+
+STATUS_LABELS = {"open": "In progress", "done": "Done", "waiting_on_me": "Decision needed", "waiting_external": "Waiting"}
+SECTIONS = ("Decisions", "Unread Results", "Due", "In Progress", "Waiting", "Done")
+STATES = ("! decide", "✓ result", "◷ due", "● active", "~ wait", "· done")
+
+
+def cells(value):
+    return sum(0 if unicodedata.category(c) in ("Mn", "Me", "Cf") else
+               2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in value)
+
+
+def prefix(value, width):
+    used = 0
+    for index, char in enumerate(value):
+        used += cells(char)
+        if used > width:
+            return value[:index]
+    return value
+
+
+def fit(value, width):
+    if cells(value) <= width:
+        return value
+    if width < 1:
+        return ""
+    head = prefix(value, width - 1)
+    if head and not value[len(head)].isspace() and " " in head.strip():
+        head = head.rsplit(" ", 1)[0]
+    return head.rstrip() + "…"
+
+
+def owner(pair, live):
+    session, pane = pair
+    reason = "unassigned" if not all(pair) else "closed" if live is not None and pair not in live else ""
+    return " ".join(filter(None, (clean(session), reason))), bool(reason)
+
+
+def next_actor(row):
+    value = clean(row.get("actor") or "")
+    known = {USER: "me", "task boss": "owner", "boss": "boss", "pr reviewer": "reviewer"}
+    if value:
+        return known.get(value.casefold(), value)
+    return {"waiting_on_me": "me", "waiting_external": "external"}.get(row["status"], "owner")
+
+
+def board_group(row, live, now):
+    flags = signals(row, live, now, daily=True)
+    status = row["status"]
+    snooze = row.get("snoozed_until")
+    if status == "waiting_on_me" and not (snooze and not reached(snooze, now)):
+        return 0
+    if "Unseen result" in flags:
+        return 1
+    if any(flag in flags for flag in ("Overdue", "Due today", "Follow-up", "Later today")):
+        return 2
+    if status == "done":
+        return 5
+    return 4 if status == "waiting_external" else 3
+
+
+def request_lines(row, group, live, width, depth, expanded, now=None):
+    pair = target(row)
+    label, dim = owner(pair, live)
+    session = clean(pair[0])
+    right = fit(session, max(5, width // 5))
+    if dim:
+        right = (right + " " + label.split()[-1]).strip()
+    actor = next_actor(row)
+    if group == 1 and clean(row.get("actor") or "").casefold() in ("", USER, "me", "task boss", "boss"):
+        actor = ""
+    if group != 5 and actor:
+        right += " · next: " + fit(actor, max(4, width // 6))
+    key = ("task", row["id"])
+    tone = 4 if group == 2 and row["status"] == "waiting_external" else group
+    badge = "◷ snoozed" if group == 3 and row["status"] == "waiting_on_me" else STATES[tone]
+    indent = "  " * depth + ("└ " if depth else "")
+    left = indent + short(row["id"]) + " " + badge + " "
+    free = width - cells(left)
+    right = fit(right, max(0, free - 5))
+    space = max(0, free - cells(right) - 1)
+    words = clean(row.get("title") or row.get("title_ko") or row["ask"])
+    title = fit(words, space)
+    if title.endswith("…") and cells(words.split(" ")[0]) >= space:
+        title = "…" if space else ""
+    body = left + title + " " * max(0, free - cells(title) - cells(right))
+    value = prefix(body + right, width)
+    value += " " * (width - cells(value))
+    start = cells(indent + short(row["id"])) + 1
+    lines = [Line(key, value, pair, row, tone + 1, cells(body) if dim else -1, (start, cells(left) - 1))]
+    if expanded:
+        for worker in row.get("workers", []):
+            wp = target(worker)
+            where, missing = owner(wp, live)
+            name = clean(worker["name"])
+            doing = clean(worker.get("progress") or "")
+            text = f"{'  ' * (depth + 1)}+ {name}  " + (f"{doing}  · " if doing else "") + where
+            lines.append(Line((*key, name, *wp), fit(text, width), wp, row, 0, 0 if missing else -1))
+    return lines
+
+
+def dashboard(rows, live, now, history, width=64, expanded=()):
+    ids = {row["id"] for row in rows}
+    parents = {row["id"]: row.get("parent") for row in rows}
+    children = {}
+    for row in rows:
+        parent = row.get("parent")
+        # One level only: a parent that is itself nested stays flat, so a cycle cannot hide rows.
+        if parent in ids and parent != row["id"] and parents.get(parent) not in ids:
+            children.setdefault(parent, []).append(row)
+    nested = {child["id"] for kids in children.values() for child in kids}
+    groups = [[] for _ in SECTIONS]
+    for row in rows:
+        if row["id"] in nested:
+            continue
+        found = [group for group in (board_group(member, live, now)
+                                     for member in [row, *children.get(row["id"], [])])
+                 if history or group != 5]
+        if found:
+            groups[min(found)].append(row)
+    lines = []
+    for group, members in enumerate(groups):
+        if not members:
+            continue
+        lines.append(Line(("section", group), f"{SECTIONS[group]} ({len(members)})", tone=group + 1))
+        for row in members:
+            open_ = row["id"] in expanded
+            lines += request_lines(row, group, live, width, 0, open_, now)
+            if not open_:
+                continue
+            for child in children.get(row["id"], []):
+                lines += request_lines(child, board_group(child, live, now), live, width, 1, True, now)
+    if live is None:
+        lines.append(Line(("warning",), "Pane status unavailable"))
+    if not any(groups):
+        lines.append(Line(("empty",), "No requests to show"))
+    return lines
+
+
+def filtered(rows, session):
+    if not session:
+        return rows
+    return [row for row in rows if row.get("session") == session or
+            any(worker.get("session") == session for worker in row.get("workers", []))]
+
+
+def full_details(row):
+    lines = ["Original request", clean(row["ask"])]
+    for field, label in (("requester", "Requester"), ("session", "Session"), ("due", "Due")):
+        if row.get(field):
+            value = display_time(row[field]) if field == "due" else clean(row[field])
+            lines.append(f"{label}: {value}")
+    for index, report in reversed(list(enumerate(results(row), 1))):
+        state = "Read" if report.get("seen_at") else "Unread"
+        lines.extend(["", f"Report {index} ({state})"])
+        for field, label in (("summary", "Original summary"), ("evidence", "Evidence"), ("reported_at", "Reported"),
+                             ("delivered_at", "Delivered")):
+            if report.get(field):
+                value = display_time(report[field]) if field.endswith("_at") else clean(report[field])
+                lines.append(f"{label}: {value}")
+    if row.get("recent_events"):
+        lines.extend(["", "Recent history"])
+        labels = {"add": "Request added", "assign": "Owner assigned", "update": "Request updated",
+                  "report": "Result reported", "deliver": "Result delivered", "seen": "Result acknowledged",
+                  "worker": "Worker updated", "snooze": "Reminder snoozed", "reopen": "Reopened"}
+        for event in reversed(row["recent_events"]):
+            at, action = event.get("at", ""), event.get("action", "")
+            try:
+                at = timestamp(at).strftime("%m/%d %H:%M")
+            except ValueError:
+                pass
+            lines.append(clean(f"{at} {labels.get(action, action)}"))
+    return lines
+
+
+def open_pane(pair):
+    if not all(pair):
+        return "Pane unassigned"
+    session, pane = pair
+    run("tuios", "focus-window", "-s", session, "--", pane)
+    if session != os.getenv("TUIOS_SESSION"):
+        run("tuios", "switch-session", "--", session)
+    return "Opened " + clean(session)
+
+
+def next_index(lines, selected, direction):
+    for i in range(selected + direction, len(lines) if direction > 0 else -1, direction):
+        if lines[i].selectable:
+            return i
+    return selected
+
+
+def palette():
+    if "NO_COLOR" in os.environ or not curses.has_colors():
+        return {}
+    try:
+        curses.start_color()
+        curses.use_default_colors()
+        colors = (curses.COLOR_RED, curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_YELLOW,
+                  curses.COLOR_BLUE, curses.COLOR_WHITE)
+        for index, color in enumerate(colors, 1):
+            curses.init_pair(index, color, -1)
+        return {i: curses.color_pair(i) for i in range(1, len(colors) + 1)}
+    except curses.error:
+        return {}
+
+
+def hover_palette(colors):
+    if not colors or curses.COLORS < 256:
+        return {}
+    try:
+        curses.init_pair(7, -1, 236)
+        backgrounds = {0: curses.color_pair(7)}
+        badges = {}
+        for tone in colors:
+            background = {1: 52, 2: 22}.get(tone, 236)
+            foreground, _ = curses.pair_content(tone)
+            curses.init_pair(7 + tone, foreground, background)
+            badges[tone] = curses.color_pair(7 + tone)
+            if background != 236:
+                curses.init_pair(13 + tone, -1, background)
+                backgrounds[tone] = curses.color_pair(13 + tone)
+        return backgrounds, badges
+    except curses.error:
+        return {}
+
+
+def draw(screen, visible, highlight=-1, colors=None, hover=-1, hover_colors=None):
+    height, width = screen.getmaxyx()
+    screen.erase()
+    for y, item in enumerate(visible[:height]):
+        line = item if isinstance(item, Line) else Line((), item)
+        hovered = y == hover
+        tone = (colors or {}).get(line.tone, 0)
+        base = 0
+        if hovered and hover_colors:
+            backgrounds, badges = hover_colors
+            base = backgrounds.get(line.tone, backgrounds[0])
+            tone = badges.get(line.tone, base)
+        attr = tone if not line.badge else base
+        if line.key == ("heading",):
+            attr |= curses.A_BOLD
+        if line.tone == 6:
+            attr |= curses.A_DIM
+        if hovered and not hover_colors:
+            attr |= curses.A_REVERSE
+        if y == highlight and not hovered:
+            attr |= curses.A_BOLD | curses.A_UNDERLINE
+        value = prefix(line.text, width)
+        spans = [(0, line.dim_at if line.dim_at >= 0 else width, attr)]
+        if line.badge:
+            start, end = line.badge
+            spans = [(0, start, attr), (start, end, (attr & ~curses.A_COLOR) | tone | curses.A_BOLD),
+                     (end, spans[0][1], attr)]
+        if line.dim_at >= 0:
+            spans.append((line.dim_at, width, attr | curses.A_DIM))
+        for start, end, style in spans:
+            text = prefix(value, end)[len(prefix(value, start)):]
+            if text:
+                try:
+                    screen.addstr(y, start, text, style)
+                except curses.error:
+                    pass
+    screen.refresh()
+
+
+def display_time(value):
+    if len(value) == 10:
+        return value
+    try:
+        return timestamp(value).strftime("%Y-%m-%d %H:%M %Z")
+    except ValueError:
+        return clean(value)
+
+
+def wrap_detail(text, width):
+    width = max(2, width)
+    lines = []
+    current = ""
+    for word in clean(text).split():
+        combined = (current + " " + word).strip()
+        if cells(combined) <= width:
+            current = combined
+            continue
+        if current:
+            lines.append(current)
+        while cells(word) > width:
+            part = prefix(word, width)
+            lines.append(part)
+            word = word[len(part):]
+        current = word
+    return [*lines, current]
+
+
+def detail_lines(row, width, expanded=False):
+    lines = []
+
+    def block(text, heading=False, dim=False):
+        for part in wrap_detail(text, width):
+            lines.append(Line(("heading",) if heading else (), part, dim_at=0 if dim else -1))
+
+    reports = results(row)
+    unread = len(unseen_results(row))
+    block(row.get("title") or row.get("title_ko") or row["ask"], heading=True)
+    meta = [short(row["id"]), STATUS_LABELS.get(row["status"], row["status"])]
+    if unread:
+        meta.append(f"Unread: {unread}")
+    block("  ·  ".join(meta), dim=True)
+    if row["status"] != "done":
+        block("")
+        actor = next_actor(row)
+        action = row.get("next_action")
+        block("Your decision" if row["status"] == "waiting_on_me" else f"Next action · {actor}", heading=True)
+        block(action or row["ask"])
+        for field, label in (("due", "Due"), ("follow_up", "Follow up")):
+            if row.get(field):
+                block(f"{label}  {display_time(row[field])}", dim=True)
+    if reports:
+        latest = reports[-1]
+        block("")
+        block("Result" if len(reports) == 1 else f"Latest result · {len(reports)} reports", heading=True)
+        block(latest.get("summary") or latest.get("summary_ko") or latest.get("evidence", ""))
+        captures = latest.get("captures", {})
+        if captures:
+            block("")
+            block("Capture before close", heading=True)
+            for capture in captures.values():
+                label = {"captured": "Saved", "skipped": "Skipped", "pending": "Pending"}[capture["status"]]
+                block(f"{label}  {capture.get('note', '')}".rstrip())
+    if expanded:
+        block("")
+        for line in full_details(row):
+            block(line, heading=line in ("Original request", "Recent history") or line.startswith("Report ") and "(" in line)
+    return lines
+
+
+def show_details(screen, row):
+    top = 0
+    expanded = False
+    while True:
+        height, width = screen.getmaxyx()
+        lines = detail_lines(row, width, expanded)
+        page = max(1, height - 1)
+        top = min(top, max(0, len(lines) - page))
+        visible = lines[top:top + page]
+        visible += [""] * (page - len(visible))
+        toggle = "e collapse" if expanded else "e evidence/history"
+        footer = toggle + ("   j/k scroll" if len(lines) > page else "") + "   q back"
+        draw(screen, [*visible, footer])
+        key = screen.getch()
+        if key == ord("e"):
+            expanded = not expanded
+            top = 0
+        if key in (27, ord("q"), ord("d"), 10, 13):
+            return
+        if key in (ord("j"), curses.KEY_DOWN):
+            top += 1
+        elif key in (ord("k"), curses.KEY_UP):
+            top = max(0, top - 1)
+        elif key in (ord(" "), curses.KEY_NPAGE):
+            top += page
+        elif key == curses.KEY_PPAGE:
+            top = max(0, top - page)
+
+
+def watch(screen, session, history):
+    screen.keypad(True)
+    screen.timeout(500)
+    curses.mouseinterval(0)
+    mouse, _ = curses.mousemask(curses.BUTTON1_PRESSED | curses.REPORT_MOUSE_POSITION)
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    if mouse & curses.REPORT_MOUSE_POSITION:
+        screen.refresh()
+        print("\x1b[?1003h", end="", flush=True)
+    try:
+        watch_board(screen, session, history)
+    finally:
+        if mouse & curses.REPORT_MOUSE_POSITION:
+            print("\x1b[?1003l", end="", flush=True)
+
+
+def family(lines, line):
+    row = line.row or {}
+    parent = row.get("parent")
+    return parent if any(other.key == ("task", parent) for other in lines) else row.get("id")
+
+
+def watch_board(screen, session, history):
+    colors = palette()
+    hover_colors = hover_palette(colors)
+    pinned = set()
+    hovered = focused = None
+    rows = live = None
+    last_width = 0
+    selected = 0
+    lines = []
+    refresh_at = 0
+    message = ""
+    hover = -1
+    while True:
+        height, width = screen.getmaxyx()
+        if monotonic() >= refresh_at or width != last_width or rows is None:
+            last_width = width
+            selected_key = lines[selected].key if lines else None
+            try:
+                if monotonic() >= refresh_at or rows is None:
+                    refresh_at = monotonic() + 3
+                    rows, live = snapshot()
+                expanded = pinned | {hovered, focused}
+                lines = dashboard(filtered(rows, session), live, current_time(), history, width, expanded)
+                fallback = next((i for i, line in enumerate(lines) if line.selectable), 0)
+                selected = next((i for i, line in enumerate(lines) if line.key == selected_key), fallback)
+            except ValueError as error:
+                lines = []
+                selected = 0
+                message = str(error)
+                rows = []
+        count = max(0, height - 1 - bool(message))
+        start = max(0, selected - count + 1)
+        visible = lines[start:start + count]
+        visible += [""] * (count - len(visible))
+        if message:
+            visible.append(clean(message))
+        visible.append("Hover/j/k show sub-tasks  Space pin  Click/Enter open  d details  q quit")
+        highlight = selected - start if lines and lines[selected].selectable else -1
+        draw(screen, visible, highlight, colors, hover if 0 <= hover < count else -1, hover_colors)
+        key = screen.getch()
+        clicked = key == curses.KEY_MOUSE
+        if clicked:
+            try:
+                _, x, y, _, buttons = curses.getmouse()
+            except curses.error:
+                continue
+            index = start + y
+            on_row = (0 <= y < count and index < len(lines) and lines[index].selectable
+                      and 0 <= x < cells(lines[index].text.rstrip()))
+            hover = y if on_row else -1
+            group = family(lines, lines[index]) if on_row else None
+            if group != hovered:
+                hovered = group
+                rows_changed = True
+            else:
+                rows_changed = False
+            if not on_row or not buttons & curses.BUTTON1_PRESSED:
+                if rows_changed:
+                    last_width = 0
+                continue
+            selected = index
+        elif key != -1:
+            hover = -1
+        if key in (ord("q"), ord("Q")):
+            return
+        if key in (ord("j"), curses.KEY_DOWN, ord("k"), curses.KEY_UP):
+            selected = next_index(lines, selected, 1 if key in (ord("j"), curses.KEY_DOWN) else -1)
+            if lines and lines[selected].row:
+                focused = family(lines, lines[selected])
+            last_width = 0
+        elif key == ord(" ") and lines and lines[selected].row:
+            identifier = family(lines, lines[selected])
+            pinned.symmetric_difference_update({identifier})
+            selected = next(i for i, line in enumerate(lines) if line.key == ("task", identifier))
+            last_width = 0
+        elif key == ord("r"):
+            refresh_at = 0
+        elif key == ord("d") and lines and lines[selected].row:
+            show_details(screen, lines[selected].row)
+            refresh_at = 0
+        elif (clicked or key in (10, 13, curses.KEY_ENTER, ord("o"))) and lines:
+            try:
+                line = lines[selected]
+                pair = line.pane
+                unavailable = not all(pair) or (live is not None and pair not in live)
+                if clicked and unavailable and line.row:
+                    show_details(screen, line.row)
+                    refresh_at = 0
+                else:
+                    message = "Pane already closed" if unavailable and all(pair) else open_pane(pair)
+            except ValueError as error:
+                message = str(error)
+
+
+def current_time():
+    fake = os.getenv("BOSS_NOW")
+    return timestamp(fake) if fake else datetime.now(ZONE)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Review boss requests and open assigned panes.")
+    parser.add_argument("view", choices=("digest", "tree", "watch"))
+    parser.add_argument("--session", help="only requests owned or worked on in this session")
+    parser.add_argument("--all", action="store_true", help="include completed and acknowledged requests in the tree")
+    args = parser.parse_args()
+    mode = args.view
+    if mode == "watch":
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            parser.error("watch requires an interactive terminal")
+        curses.wrapper(watch, args.session, args.all)
+    else:
+        rows, live = snapshot()
+        rows = filtered(rows, args.session)
+        now = current_time()
+        if mode == "digest":
+            print(*digest(rows, live, now), sep="\n")
+        else:
+            print(*(line.text for line in tree(rows, live, now, args.all)), sep="\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, curses.error) as error:
+        sys.exit(f"boss-view: {error}")
+    except KeyboardInterrupt:
+        pass
