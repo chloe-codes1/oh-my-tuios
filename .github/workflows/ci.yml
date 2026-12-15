@@ -17,3 +17,10 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+  private-text:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-private.sh
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
