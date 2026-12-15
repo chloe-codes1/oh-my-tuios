@@ -30,6 +30,11 @@ open_settings = ["C"]
 reload_config = ["r"]
 last_session = ["b", "L"]
 prefix_toggle_sidebar = ["<"]
+# The preset spells these with alt+, and tuios warns about that on macOS.
+resize_pane_left_5 = ["opt+left", "ctrl+left", "shift+left"]
+resize_pane_right_5 = ["opt+right", "ctrl+right", "shift+right"]
+resize_pane_down_5 = ["opt+down", "ctrl+down", "shift+down"]
+resize_pane_up_5 = ["opt+up", "ctrl+up", "shift+up"]
 
 [[keybindings.command]]
 key = "prefix+M"
