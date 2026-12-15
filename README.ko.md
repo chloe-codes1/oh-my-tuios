@@ -6,18 +6,21 @@
 
 > 개인이 만든 프로젝트이며 tuios 공식 프로젝트가 아닙니다.
 
+![왼쪽 boss가 결정할 일과 새 결과를 하나씩 알려주고, 오른쪽 보드가 요청 다섯 개를 상태별로 보여주는 화면](docs/images/overview.png)
+
+<sub>boss와 그 옆 창에 띄운 `omt board`. 스크린샷의 내용은 모두 지어낸 예시입니다.</sub>
+
 ## 빠른 시작
 
-macOS와 git만 있으면 됩니다. `omt setup`은 프로그램을 설치하기 전에 물어봅니다.
+macOS와 [Homebrew](https://brew.sh)가 필요합니다. `omt setup`은 프로그램을 설치하기 전에 물어봅니다.
 
 ```sh
-git clone https://github.com/chloe-codes1/oh-my-tuios ~/.oh-my-tuios
-cd ~/.oh-my-tuios
-./omt setup --dry-run   # 무엇을 할지 먼저 보기
-./omt setup
+brew install chloe-codes1/tap/omt
+omt setup --dry-run   # 무엇을 할지 먼저 보기
+omt setup
 ```
 
-없는 프로그램(Homebrew, tuios, 아이콘 폰트, Claude Code, Codex)을 설치하고 설정을 추가한 뒤, 로그인처럼 직접 해야 할 일을 알려줍니다. 중간에 멈추면 다시 실행하면 됩니다.
+없는 프로그램(tuios, 아이콘 폰트, Claude Code, Codex)을 설치하고 설정을 추가한 뒤, 로그인처럼 직접 해야 할 일을 알려줍니다. 중간에 멈추면 다시 실행하면 됩니다.
 
 새 터미널을 열고 실행합니다.
 
@@ -33,10 +36,22 @@ tuios attach boss
 | `look` | 어두운 테마, 큰 창 옆에 보조 창을 두는 배치, session과 agent가 보이는 sidebar |
 | `keys` | `ctrl+a` 기반 tmux 단축키, vim 이동, boss popup ([단축키 표](docs/cheatsheet.md)) |
 | `shell` | PATH 설정, Warp에서 tuios를 켤 때 생기는 깜빡임 해결 |
-| `agents` | Claude Code와 Codex 연동, `capture`, `handoff`, `tuios-doctor` skill |
+| `agents` | Claude Code와 Codex 연동, `capture`, `handoff`, `review-change`, `tuios-doctor` skill |
 | `boss` | 요청 장부, 위임, 실시간 보드, 아침 요약, `spin`, `here`, `done`, `adopt` skill |
 
-원하는 것만 고를 수도 있습니다: `./omt install look keys`
+원하는 것만 고를 수도 있습니다: `omt install look keys`. 아래 세 모듈은 직접 고를 때만 추가됩니다.
+
+| 모듈 | 내용 |
+| --- | --- |
+| `plugins` | [pstack](https://github.com/cursor/plugins/tree/main/pstack), [ponytail](https://github.com/DietrichGebert/ponytail), [superpowers](https://github.com/obra/superpowers), Codex review |
+| `rules` | Claude Code와 Codex에 주는 짧은 작업 규칙 |
+| `guards` | Claude Code가 push나 댓글 작성 전에 묻고, Codex는 `--approve-for-me`로만 시작 |
+
+## Software factory
+
+![왼쪽에 단계 네 개를 가진 task boss, 오른쪽에 worker 두 개](docs/images/delegation.png)
+
+코드 변경은 합의, 계획, 구현, 증명, 검토 단계를 거치고, 나는 결정할 때만 나섭니다. [자세히 보기](docs/factory.md)
 
 ## 기존 설정을 지킵니다
 

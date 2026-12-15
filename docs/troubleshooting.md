@@ -12,26 +12,30 @@ Open the Codex pane yourself, outside an agent, then give it the request:
 
 ```sh
 tuios list-agents -s SESSION --json    # find its window_id
-boss-spin R-001 --session SESSION --reuse-pane WINDOW_ID --brief brief.md
+omt spin R-001 --session SESSION --reuse-pane WINDOW_ID --brief brief.md
 ```
 
 ## No digest arrives
 
-- `boss-notify morning --dry-run` prints what would be sent. Before the digest hour it prints nothing.
+- `omt notify morning --dry-run` prints what would be sent. Before the digest hour it prints nothing.
 - The session and the pane must both be named `boss`.
 - The log is `~/.local/state/oh-my-tuios/digest.log`.
 
 ## "Session uses layout bsp"
 
-`boss-spin` expects the master-stack layout. Press your leader key, then space, in that session. New sessions use it if you set `startup.layout` as in [`modules/look/tuios.toml`](../modules/look/tuios.toml).
+`omt spin` expects the master-stack layout. Press your leader key, then space, in that session. New sessions use it if you set `startup.layout` as in [`assets/look/tuios.toml`](../assets/look/tuios.toml).
 
-## `boss-request: invalid ledger record at line N`
+## `invalid ledger record at line N`
 
 That line is damaged. Copy the ledger, then repair or remove the line by hand. oh-my-tuios does not guess.
 
 ## Icons show as boxes
 
 Choose `JetBrainsMono Nerd Font Mono` in your terminal's font settings. Ghostty has the icons built in.
+
+## "config problems, see the log viewer"
+
+tuios warns about keys spelled with `alt+` on macOS, and its own tmux preset has four. The `keys` module replaces them. If you still see the warning, look for `alt+` in your own `config.toml`.
 
 ## The dock flickers or shows Warp messages
 

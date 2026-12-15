@@ -5,7 +5,7 @@ This page follows one request from start to finish. Your boss agent runs these c
 ## 1. Register
 
 ```sh
-boss-request add "Fix the flaky login test" --title "Flaky login test" --next-action "Reproduce it"
+omt request add "Fix the flaky login test" --title "Flaky login test" --next-action "Reproduce it"
 # R-001
 ```
 
@@ -14,7 +14,7 @@ Quick questions do not need a request. Register work when an agent promises an o
 ## 2. Delegate
 
 ```sh
-boss-spin R-001 --cwd ~/code/app --brief brief.md
+omt spin R-001 --cwd ~/code/app --brief brief.md
 ```
 
 This opens a task boss in an empty tab of the `requests` session and records it as the owner. Other placements:
@@ -30,9 +30,9 @@ This opens a task boss in an empty tab of the `requests` session and records it 
 ## 3. Track
 
 ```sh
-boss-request step R-001 add "Reproduce locally" --state doing
-boss-request step R-001 done s1
-boss-request update R-001 --status waiting_on_me --actor "Alex" --next-action "Retry or fix the race? I suggest the fix."
+omt request step R-001 add "Reproduce locally" --state doing
+omt request step R-001 done s1
+omt request update R-001 --status waiting_on_me --actor "Alex" --next-action "Retry or fix the race? I suggest the fix."
 ```
 
 | Status | Waiting for |
@@ -42,17 +42,23 @@ boss-request update R-001 --status waiting_on_me --actor "Alex" --next-action "R
 | `waiting_external` | Another person, CI or a review |
 | `done` | Nobody. The result was delivered |
 
-`boss-request snooze R-001 --follow-up 2026-12-20T09:00` puts a decision off.
+`omt request snooze R-001 --follow-up 2026-12-20T09:00` puts a decision off.
+
+![The board: one decision, one unread result, two requests in progress and one waiting](images/board.png)
+
+`omt board` shows all of it live. Move to a request to see its workers and steps.
 
 ## 4. Report, deliver, see
 
 ```sh
-boss-request report R-001 --summary "Fixed a race in the session cookie" --evidence "app/pull/42"
-boss-request deliver R-001   # the boss told you
-boss-request seen R-001      # you acknowledged it
+omt request report R-001 --summary "Fixed a race in the session cookie" --evidence "app/pull/42"
+omt request deliver R-001   # the boss told you
+omt request seen R-001      # you acknowledged it
 ```
 
-These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen. `boss-request reopen R-001` continues a finished request.
+![The details of a request, with its result, evidence and history](images/result.png)
+
+These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen. `omt request reopen R-001` continues a finished request.
 
 ## 5. Clean up
 

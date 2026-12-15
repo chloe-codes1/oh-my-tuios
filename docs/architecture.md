@@ -1,53 +1,59 @@
 # Architecture
 
+`omt` is one Rust program. Everything it installs is compiled into it.
+
 | Path | Content |
 | --- | --- |
-| `omt`, `oh_my_tuios/` | Setup, install, doctor and uninstall |
-| `modules/look`, `modules/keys` | tuios settings |
-| `modules/shell` | The script that `.zshrc` loads |
-| `modules/agents` | Skills for any project |
-| `modules/boss` | The boss commands, rules and skills |
-| `tests/` | Tests with stand-ins for tuios and the agents |
+| `src/ledger/` | Requests: the model, the rules, the file |
+| `src/request.rs` | `omt request` |
+| `src/board/` | `omt board` and `omt digest` |
+| `src/spin/` | `omt spin`: finds a tab, starts the agent, records the owner |
+| `src/reap/` | `omt reap`: finished panes |
+| `src/notify.rs` | `omt notify`: mail to the boss |
+| `src/setup/` | `setup`, `install`, `uninstall`, `doctor`, `boss` |
+| `src/tuios.rs` | Every call to tuios |
+| `assets/` | Settings, skills and rules, one folder for each module |
+| `tests/cli/` | Tests that run the real program in a temporary home |
 
-Everything is Python with no packages to install. Files with `{{USER}}`, `{{LANGUAGE}}` or `{{HOME}}` are filled in on install. `modules/boss/bin/bossconfig.py` holds the settings and their defaults.
+Files in `assets/` can contain `{{USER}}`, `{{LANGUAGE}}`, `{{HOME}}` and `{{OMT}}`, which are filled in on install.
 
-## Installing
-
-Every change goes through `oh_my_tuios/files.py`, which records it in a manifest. There are three kinds:
-
-- **A file of ours** is written with its hash. If the hash no longer matches, someone edited it: an update backs it up, and uninstall keeps it.
-- **A file of yours** gets one marked block. Everything outside the marks is left alone.
-- **A link** points to a command in the clone.
-
-Running it again changes only what differs.
-
-## The boss
+## The ledger
 
 ```
-boss-spin ───┐                        ┌─── boss-view (board, digest)
-agents ──────┼──> boss-request ───────┼─── boss-notify (mail to the boss)
-you ─────────┘    requests.jsonl      └─── tuios-reap (finished panes)
+omt spin ────┐                              ┌─── omt board, omt digest
+agents ──────┼──> decide ──> event ──> file ┼─── omt notify
+you ─────────┘    requests.jsonl            └─── omt reap
 ```
-
-Only `boss-request` opens the ledger. The other commands run it and read its JSON output, so the rules about requests live in one place.
-
-### The ledger
 
 `requests.jsonl` is an append-only log with one event per line. The current state is the result of replaying it.
 
+- **`decide` says no, `apply` does not.** `decide` checks a command against the current state and returns an event or an error. `apply` replays events. Neither one touches a file, so the rules are tested without one.
 - A file lock serializes writers, and every write is synced to disk.
-- A last line without a newline is an interrupted write. Readers skip it and the next writer removes it.
-- Any other invalid line is an error that names the line.
-- The file is created with mode 0600, because requests can contain private text.
+- A last line without a newline is an interrupted write. Readers skip it and the next writer removes it. Any other invalid line is an error that names the line.
+- The file has mode 0600, because requests can contain private text.
 
-### Terminal state is only a hint
+## tuios behind a trait
 
-tuios reports whether an agent is working, idle or waiting. The boss records that, but never closes a request because of it. An agent can stop without finishing. Only a delivered result makes a request `done`.
+Commands talk to tuios through the `Tuios` trait. The real one runs the `tuios` program with a timeout. Tests use one in memory, with panes that can be busy, vanish or refuse.
 
-### Notifications
+## Terminal state is only a hint
 
-`boss-notify tick` runs on the schedule and records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. A failed send is tried again on the next run.
+tuios reports whether an agent is working, idle or waiting. The ledger records that, but never closes a request because of it. An agent can stop without finishing. Only a delivered result makes a request `done`.
 
-### Closing panes
+## Notifications
 
-`tuios-reap` considers a pane only when every request linked to it is done and its latest result was seen. The pane must have rested for 12 hours, or you must have run `/done`. It asks the agent to save its findings, and closes the pane on a later run. Without `--close` it only reports, and the schedule never passes `--close`.
+`omt notify tick` runs on the schedule. It records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. A failed send is tried again on the next run.
+
+## Closing panes
+
+`omt reap` considers a pane only when every request linked to it is done and its latest result was seen. The pane must have rested for 12 hours, or you must have run `/done`. It asks the agent to save its findings, and closes the pane on a later run. Without `--close` it only reports, and the schedule never passes `--close`.
+
+## Installing
+
+Every change goes through `src/setup/files.rs`, which saves a record in a manifest before it makes the change.
+
+- **A file of ours** is written with its hash. If the hash no longer matches, someone edited it: an update backs it up, and uninstall keeps it.
+- **A file of yours** gets one marked block. Everything outside the marks is left alone.
+- **A file an older version installed** is removed when the new one no longer has it.
+
+Running it again changes only what differs.
