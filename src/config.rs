@@ -12,6 +12,30 @@ pub(crate) const NAME: &str = "oh-my-tuios";
 pub(crate) enum Agent {
     Claude,
     Codex,
+    Opencode,
+    Cursor,
+    Copilot,
+    Pi,
+}
+
+impl Agent {
+    pub(crate) fn program(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Opencode => "opencode",
+            Self::Cursor => "cursor-agent",
+            Self::Copilot => "copilot",
+            Self::Pi => "pi",
+        }
+    }
+
+    fn command(self) -> &'static str {
+        match self {
+            Self::Codex => "codex --approve-for-me",
+            other => other.program(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ValueEnum)]
@@ -89,8 +113,8 @@ impl Settings {
     }
 
     pub(crate) fn resolve(choices: Choices) -> Result<Self> {
-        let agents = choices.agents.unwrap_or_else(|| vec![Agent::Claude, Agent::Codex]);
-        let command = if agents.contains(&Agent::Codex) { "codex --approve-for-me" } else { "claude" };
+        let agents = choices.agents.filter(|agents| !agents.is_empty()).unwrap_or_else(|| vec![Agent::Claude]);
+        let worker = if agents.contains(&Agent::Codex) { Agent::Codex } else { agents[0] };
         let zone = match choices.timezone {
             Some(name) => TimeZone::get(&name).with_context(|| format!("unknown timezone {name}"))?,
             None => TimeZone::system(),
@@ -99,12 +123,18 @@ impl Settings {
             user_name: choices.user_name.unwrap_or_else(|| "the user".to_owned()),
             language: choices.language.unwrap_or_else(|| "English".to_owned()),
             zone,
-            agent_command: choices.agent_command.unwrap_or_else(|| command.to_owned()),
+            agent_command: choices.agent_command.unwrap_or_else(|| worker.command().to_owned()),
             agents,
             workspace: expand_home(&choices.workspace.unwrap_or_else(|| "~".to_owned())),
             digest_hour: choices.digest_hour.unwrap_or(9),
             modules: choices.modules.unwrap_or_default(),
         })
+    }
+
+    /// Options the user set for this agent in `agent_command` still count.
+    pub(crate) fn command_for(&self, agent: Agent) -> &str {
+        let configured = self.agent_command.split_whitespace().next() == Some(agent.program());
+        if configured { &self.agent_command } else { agent.command() }
     }
 }
 

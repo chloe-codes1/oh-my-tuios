@@ -6,10 +6,11 @@ use std::{
 };
 
 use anyhow::{Result, bail};
+use clap::ValueEnum;
 
 use super::{
     Choose, SetupOptions,
-    agent::{find, run},
+    agent::{Package, find, run},
     install,
 };
 use crate::{
@@ -81,21 +82,37 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
         choose.language = Some(guide.ask("Which language should the boss use with you?", &settings.language)?);
     }
     if choose.agents.is_empty() {
-        let default = if settings.agents.len() == 2 { "both" } else { settings.agents[0].program() };
-        choose.agents = match guide.ask("Which agents? claude, codex or both", default)?.as_str() {
-            "both" => Agent::ALL.to_vec(),
-            "claude" => vec![Agent::Claude],
-            "codex" => vec![Agent::Codex],
-            other => bail!("Unknown agent {other}. Choose claude, codex or both."),
-        };
+        let names = |agents: &[Agent]| agents.iter().map(|agent| agent.name()).collect::<Vec<_>>().join(", ");
+        let default = names(&Agent::choose(&[], saved.agents.as_deref()));
+        let all = names(Agent::value_variants());
+        let answer = guide.ask(&format!("Which agents do you use? The first one runs the boss. ({all})"), &default)?;
+        for name in answer.split([',', ' ']).filter(|name| !name.is_empty()) {
+            let Ok(agent) = Agent::from_str(name, true) else { bail!("Unknown agent {name}. Choose from {all}.") };
+            choose.agents.push(agent);
+        }
     }
+    if choose.agent_command.is_none() {
+        let settings = Settings::resolve(Choices { agents: Some(choose.agents.clone()), ..saved.clone() })?;
+        let answer = guide.ask("Which agent does the work? A name or a full command", &settings.agent_command)?;
+        if answer != settings.agent_command {
+            let command = Agent::from_str(&answer, true).map(|agent| settings.command_for(agent).to_owned());
+            choose.agent_command = Some(command.unwrap_or(answer));
+        }
+    }
+    let uses = |agent| options.choose.agents.contains(&agent);
+    let claude = uses(Agent::Claude);
     let mut modules = saved.modules.unwrap_or_else(|| Module::DEFAULT.to_vec());
-    for (module, question, default) in [
-        (Module::Plugins, "Add the plugins pstack, ponytail, superpowers and Codex review?", true),
-        (Module::Rules, "Add short working rules to your agents' instructions?", false),
-        (Module::Guards, "Make Claude Code ask before it pushes, opens a PR or comments?", false),
+    for (module, question, default, fits) in [
+        (
+            Module::Plugins,
+            "Add the plugins pstack, ponytail, superpowers and Codex review?",
+            true,
+            claude || uses(Agent::Codex),
+        ),
+        (Module::Rules, "Add short working rules to your agents' instructions?", false, true),
+        (Module::Guards, "Make Claude Code ask before it pushes, opens a PR or comments?", false, claude),
     ] {
-        if !modules.contains(&module) && guide.confirm(question, default)? {
+        if fits && !modules.contains(&module) && guide.confirm(question, default)? {
             modules.push(module);
         }
     }
@@ -129,7 +146,10 @@ fn programs(guide: &Guide, agents: &[Agent]) -> Result<()> {
     }
     for agent in agents.iter().filter(|agent| !agent.is_installed()) {
         if guide.confirm(&format!("Install {}?", agent.program()), true)? {
-            guide.run(&["brew", "install", "--cask", agent.package()])?;
+            match agent.package() {
+                Package::Cask(name) => guide.run(&["brew", "install", "--cask", name])?,
+                Package::Formula(name) => guide.run(&["brew", "install", name])?,
+            }
         }
     }
     Ok(())
@@ -145,7 +165,10 @@ fn explain_hidden_homebrew() -> Result<()> {
 }
 
 fn next_steps(agents: &[Agent]) {
-    let logins = agents.iter().filter(|agent| !agent.is_logged_in()).map(|agent| format!("Log in: {}", agent.login()));
+    let logins = agents
+        .iter()
+        .filter(|agent| agent.is_logged_in() != Some(true))
+        .map(|agent| format!("Log in, if you have not yet: {}", agent.login()));
     let mut steps: Vec<String> = logins.collect();
     steps.push("Choose JetBrainsMono Nerd Font Mono as your terminal font (Ghostty needs no change).".to_owned());
     steps.push("Open a new terminal, then run: omt boss".to_owned());

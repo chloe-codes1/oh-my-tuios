@@ -353,8 +353,69 @@ fn the_boss_is_opened_once() {
 #[test]
 fn wrong_settings_are_refused_before_anything_changes() {
     let mac = Mac::new();
-    for wrong in [["--digest-hour", "24"], ["--timezone", "Mars/Base"], ["--agents", "gemini"], ["nonsense", "look"]] {
+    for wrong in [["--digest-hour", "24"], ["--timezone", "Mars/Base"], ["--agents", "nonsense"], ["nonsense", "look"]]
+    {
         mac.fails(&["install", wrong[0], wrong[1]]);
     }
     assert!(mac.files().is_empty());
+}
+
+#[test]
+fn any_supported_agent_can_run_the_boss_and_do_the_work() {
+    let mac = Mac::new();
+    mac.home.tool("opencode", "");
+    mac.home.tool("cursor-agent", "echo Not logged in");
+    let output = mac.ok(&["install", "boss", "agents", "rules", "plugins", "guards", "--agents", "opencode,cursor"]);
+    assert_eq!(output.matches(".agents/skills/spin/SKILL.md").count(), 1, "{output}");
+    assert!(mac.read(".config/opencode/AGENTS.md").contains("boss-flow.md"));
+    assert!(!mac.path(".claude").exists() && !mac.path(".codex").exists() && !mac.path(".cursor").exists());
+    mac.ok(&["boss"]);
+    let calls = mac.home.calls();
+    for call in [
+        "tuios integration install opencode\n",
+        "tuios integration install cursor-agent\n",
+        "tuios start-agent opencode -s boss",
+    ] {
+        assert!(calls.contains(call), "{call}: {calls}");
+    }
+    assert!(!calls.contains("plugin"), "{calls}");
+    let report = mac.fails(&["doctor"]);
+    assert!(report.contains("FAIL  cursor-agent is not logged in"), "{report}");
+    assert!(!report.contains("opencode is logged in") && !report.contains("opencode is not logged in"), "{report}");
+}
+
+/// `OpenCode` reads the Claude instructions only while it has no global file of its own.
+#[test]
+fn opencode_keeps_reading_the_claude_instructions_you_have() {
+    let mac = Mac::new();
+    mac.write(".claude/CLAUDE.md", "# Mine\n");
+    mac.ok(&["install", "boss", "--agents", "opencode"]);
+    assert!(mac.read(".claude/CLAUDE.md").contains("boss-flow.md"));
+    assert!(!mac.path(".config/opencode/AGENTS.md").exists());
+    let before = mac.files();
+    mac.ok(&["install", "--agents", "claude,opencode"]);
+    assert_eq!(mac.read(".claude/CLAUDE.md").matches("boss-flow.md").count(), 1);
+    mac.ok(&["install", "--agents", "opencode"]);
+    assert_eq!(mac.files(), before);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_asks_which_agent_runs_the_boss_and_which_does_the_work() {
+    let mac = Mac::new();
+    mac.home.tool("pi", "");
+    let script = r#"
+        set timeout 20
+        spawn $env(OMT) setup
+        foreach answer {"" "" "pi, claude" "claude --model sonnet" n n n n} {
+            expect "\\] "
+            send "$answer\r"
+        }
+        expect eof
+    "#;
+    let mut setup = mac.home.command("/usr/bin/expect");
+    succeed(&setup.env("OMT", env!("CARGO_BIN_EXE_omt")).args(["-c", script]).output().unwrap());
+    let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
+    assert_eq!(settings["agents"], json!(["pi", "claude"]));
+    assert_eq!(settings["agent_command"], "claude --model sonnet");
 }

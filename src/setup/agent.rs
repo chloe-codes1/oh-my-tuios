@@ -6,38 +6,79 @@ use std::{
 };
 
 use anyhow::Result;
+use clap::ValueEnum;
 
 use crate::{config, config::Agent, tuios};
 
-impl Agent {
-    pub(super) const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+pub(super) enum Package {
+    Cask(&'static str),
+    Formula(&'static str),
+}
 
-    pub(super) fn program(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
+impl Agent {
+    /// The agents the user asked for, or else the saved ones, or else the installed ones.
+    pub(super) fn choose(asked: &[Self], saved: Option<&[Self]>) -> Vec<Self> {
+        let installed: Vec<_> = Self::value_variants().iter().copied().filter(|agent| agent.is_installed()).collect();
+        let choices = [asked, saved.unwrap_or_default(), &installed, &[Self::Claude]];
+        let mut agents = Vec::new();
+        for agent in choices.into_iter().find(|agents| !agents.is_empty()).unwrap_or_default() {
+            if !agents.contains(agent) {
+                agents.push(*agent);
+            }
         }
+        agents
     }
 
-    pub(super) fn rules(self) -> PathBuf {
-        config::home().join(match self {
+    pub(super) fn name(self) -> String {
+        self.to_possible_value().map_or_else(String::new, |value| value.get_name().to_owned())
+    }
+
+    /// Cursor has no file for instructions that apply everywhere.
+    fn own_rules(self) -> Option<PathBuf> {
+        let path = match self {
             Self::Claude => ".claude/CLAUDE.md",
             Self::Codex => ".codex/AGENTS.md",
-        })
+            Self::Opencode => ".config/opencode/AGENTS.md",
+            Self::Copilot => ".copilot/copilot-instructions.md",
+            Self::Pi => ".pi/agent/AGENTS.md",
+            Self::Cursor => return None,
+        };
+        Some(config::home().join(path))
+    }
+
+    /// `OpenCode` stops reading the Claude instructions once it has a file of its own, so it gets one only
+    /// when there are none.
+    pub(super) fn rules(self, agents: &[Self]) -> Option<PathBuf> {
+        let own = self.own_rules()?;
+        if self == Self::Opencode && !own.exists() {
+            return Self::Claude
+                .own_rules()
+                .filter(|claude| claude.exists() || agents.contains(&Self::Claude))
+                .or(Some(own));
+        }
+        Some(own)
     }
 
     pub(super) fn skills(self) -> PathBuf {
-        config::home().join(match self {
-            Self::Claude => ".claude/skills",
-            Self::Codex => ".agents/skills",
-        })
+        config::home().join(if self == Self::Claude { ".claude/skills" } else { ".agents/skills" })
     }
 
-    /// The name tuios uses for its hooks, which is also the name of the Homebrew cask.
-    pub(super) fn package(self) -> &'static str {
+    /// The name tuios uses for its hooks.
+    pub(super) fn integration(self) -> &'static str {
         match self {
             Self::Claude => "claude-code",
-            Self::Codex => "codex",
+            other => other.program(),
+        }
+    }
+
+    pub(super) fn package(self) -> Package {
+        match self {
+            Self::Claude => Package::Cask("claude-code"),
+            Self::Codex => Package::Cask("codex"),
+            Self::Cursor => Package::Cask("cursor-cli"),
+            Self::Copilot => Package::Cask("copilot-cli"),
+            Self::Opencode => Package::Formula("opencode"),
+            Self::Pi => Package::Formula("pi-coding-agent"),
         }
     }
 
@@ -45,15 +86,24 @@ impl Agent {
         match self {
             Self::Claude => "claude auth login",
             Self::Codex => "codex login",
+            Self::Cursor => "cursor-agent login",
+            Self::Copilot => "copilot login",
+            Self::Opencode => "opencode, then /connect",
+            Self::Pi => "pi, then /login",
         }
     }
 
-    pub(super) fn is_logged_in(self) -> bool {
+    /// `None` for an agent that has no command to check it.
+    pub(super) fn is_logged_in(self) -> Option<bool> {
         match self {
-            Self::Claude => run("claude", &["auth", "status"]),
-            Self::Codex => run("codex", &["login", "status"]),
+            Self::Claude => Some(run("claude", &["auth", "status"]).is_ok()),
+            Self::Codex => Some(run("codex", &["login", "status"]).is_ok()),
+            // cursor-agent exits with 0 either way.
+            Self::Cursor => {
+                Some(run("cursor-agent", &["status"]).is_ok_and(|status| !status.contains("Not logged in")))
+            }
+            Self::Opencode | Self::Copilot | Self::Pi => None,
         }
-        .is_ok()
     }
 
     pub(super) fn is_installed(self) -> bool {

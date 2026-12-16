@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use self::tabs::Tab;
 use crate::{
-    config::{self, Settings},
+    config::{self, Agent, Settings},
     ledger::{Ledger, PaneId, Request, RequestId, Status, Store},
     lock,
     request::{self, Action, OptionalPane, pane_id},
@@ -44,6 +44,9 @@ pub(crate) struct Options {
     /// Start a worker next to the task boss
     #[arg(long, value_name = "NAME", requires = "brief")]
     worker: Option<String>,
+    /// Start this agent instead of the usual one
+    #[arg(long, conflicts_with = "reuse_pane")]
+    agent: Option<Agent>,
     /// Give a large request its own session
     #[arg(long, value_name = "NAME", value_parser = own_session, conflicts_with_all = ["session", "worker", "reuse_pane"])]
     big: Option<String>,
@@ -196,7 +199,8 @@ impl Spin<'_> {
     }
 
     fn start_agent(&self, tab: &Tab) -> Result<Started> {
-        let Options { id, cwd, worker, .. } = self.options;
+        let Options { id, cwd, worker, agent, .. } = self.options;
+        let command = agent.map_or(self.settings.agent_command.as_str(), |agent| self.settings.command_for(agent));
         let cwd = cwd.canonicalize().with_context(|| format!("opening {}", cwd.display()))?;
         let cwd = cwd.to_str().context("the folder name must be UTF-8")?;
         let name = worker.clone().unwrap_or_else(|| id.as_str().to_lowercase());
@@ -210,7 +214,7 @@ impl Spin<'_> {
         if let Some(path) = self.store.custom_path() {
             prompt.push_str(&format!(" Use the ledger at {} for every omt request command.", path.display()));
         }
-        let mut args = vec!["start-agent", "-s", &tab.session, &self.settings.agent_command, "--name", &name];
+        let mut args = vec!["start-agent", "-s", &tab.session, command, "--name", &name];
         args.extend(["--cwd", cwd, "--env", &request_variable]);
         if let Some(variable) = &ledger_variable {
             args.extend(["--env", variable]);

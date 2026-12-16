@@ -281,3 +281,18 @@ fn a_request_with_an_owner_is_not_started_twice() {
     assert!(desk.spin(&tuios, &[]).unwrap_err().to_string().contains("already has an owner"));
     assert_eq!(tuios.started().len(), 1);
 }
+
+#[test]
+fn one_request_can_use_another_agent() {
+    for (args, command) in [
+        (&[][..], "claude --model opus"),
+        (&["--agent", "claude"], "claude --model opus"),
+        (&["--agent", "codex"], "codex --approve-for-me"),
+        (&["--agent", "cursor"], "cursor-agent"),
+    ] {
+        let (mut desk, tuios) = (Desk::new(), FakeTuios::default());
+        desk.settings.agent_command = "claude --model opus".to_owned();
+        desk.spin(&tuios, args).unwrap();
+        assert!(tuios.called(&["start-agent", "-s", "requests", command, "--name"]).is_some(), "{args:?}");
+    }
+}

@@ -44,7 +44,7 @@ struct Choose {
     /// The language the boss uses with you
     #[arg(long)]
     language: Option<String>,
-    /// The agents to set up
+    /// The agents to set up. The first one runs the boss
     #[arg(long, value_delimiter = ',')]
     agents: Vec<Agent>,
     /// The command omt spin starts
@@ -94,13 +94,11 @@ fn install(modules: Vec<Module>, choose: Choose) -> Result<()> {
     }
     modules.sort_unstable();
     modules.dedup();
-    let found = || Agent::ALL.into_iter().filter(|agent| agent.is_installed()).collect::<Vec<_>>();
-    let agents = [Some(choose.agents), saved.agents.clone(), Some(found()), Some(vec![Agent::Claude])];
     let choices = Choices {
         user_name: choose.user.or_else(|| saved.user_name.clone()),
         language: choose.language.or_else(|| saved.language.clone()),
         timezone: choose.timezone.or_else(|| saved.timezone.clone()),
-        agents: agents.into_iter().flatten().find(|agents| !agents.is_empty()),
+        agents: Some(Agent::choose(&choose.agents, saved.agents.as_deref())),
         agent_command: choose.agent_command.or_else(|| saved.agent_command.clone()),
         workspace: choose.workspace.or_else(|| saved.workspace.clone()),
         digest_hour: choose.digest_hour.or(saved.digest_hour),

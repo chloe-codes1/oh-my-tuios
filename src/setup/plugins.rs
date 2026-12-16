@@ -12,14 +12,12 @@ struct Plugin {
     agents: &'static [Agent],
 }
 
+const BOTH: [Agent; 2] = [Agent::Claude, Agent::Codex];
+
 const PLUGINS: [Plugin; 4] = [
-    Plugin { id: "pstack@cursor-plugins", source: "cursor/plugins", agents: &Agent::ALL },
-    Plugin { id: "ponytail@ponytail", source: "DietrichGebert/ponytail", agents: &Agent::ALL },
-    Plugin {
-        id: "superpowers@claude-plugins-official",
-        source: "anthropics/claude-plugins-official",
-        agents: &Agent::ALL,
-    },
+    Plugin { id: "pstack@cursor-plugins", source: "cursor/plugins", agents: &BOTH },
+    Plugin { id: "ponytail@ponytail", source: "DietrichGebert/ponytail", agents: &BOTH },
+    Plugin { id: "superpowers@claude-plugins-official", source: "anthropics/claude-plugins-official", agents: &BOTH },
     Plugin { id: "codex@openai-codex", source: "openai/codex-plugin-cc", agents: &[Agent::Claude] },
 ];
 
@@ -27,6 +25,10 @@ const PLUGINS: [Plugin; 4] = [
 pub(super) fn install(files: &mut Files, agents: &[Agent]) -> Result<()> {
     files.seed(&config::home().join(".config/ponytail/config.json"), b"{\n  \"defaultMode\": \"lite\"\n}\n")?;
     for agent in agents {
+        if !BOTH.contains(agent) {
+            println!("  skip {}: add its plugins yourself", agent.name());
+            continue;
+        }
         let installed = installed(*agent);
         for plugin in PLUGINS.iter().filter(|plugin| plugin.agents.contains(agent)) {
             if installed.iter().any(|id| id == plugin.id) {
@@ -47,10 +49,7 @@ pub(super) fn install(files: &mut Files, agents: &[Agent]) -> Result<()> {
 fn add(agent: Agent, plugin: &Plugin) -> Result<()> {
     // Adding a marketplace twice fails, and the next command shows whether it is really there.
     run(agent.program(), &["plugin", "marketplace", "add", plugin.source]).ok();
-    let verb = match agent {
-        Agent::Claude => "install",
-        Agent::Codex => "add",
-    };
+    let verb = if agent == Agent::Claude { "install" } else { "add" };
     run(agent.program(), &["plugin", verb, plugin.id]).map(drop)
 }
 
@@ -66,5 +65,6 @@ fn installed(agent: Agent) -> Vec<String> {
             let names = text.lines().filter_map(|line| line.trim().strip_prefix("[plugins.\"")?.strip_suffix("\"]"));
             names.map(ToOwned::to_owned).collect()
         }
+        _ => Vec::new(),
     }
 }

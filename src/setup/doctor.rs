@@ -50,9 +50,9 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
         let program = agent.program();
         let installed = agent.is_installed();
         report.require(installed, &format!("{program} is installed"), &format!("{program} is missing. Run omt setup"));
-        if installed {
+        if let Some(logged_in) = installed.then(|| agent.is_logged_in()).flatten() {
             report.require(
-                agent.is_logged_in(),
+                logged_in,
                 &format!("{program} is logged in"),
                 &format!("{program} is not logged in. Run {}", agent.login()),
             );
@@ -67,7 +67,7 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
         );
     }
     if settings.modules.contains(&Module::Boss) {
-        boss();
+        boss(settings.agents[0]);
     }
     if report.failures > 0 {
         bail!("{} of the checks failed", report.failures);
@@ -75,7 +75,7 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
     Ok(())
 }
 
-fn boss() {
+fn boss(agent: Agent) {
     let (session, name) = config::boss();
     let windows = tuios::windows(&Cli::with_timeout(Duration::from_secs(30)), &session).unwrap_or_default();
     let boss = windows.iter().find(|window| window.custom_name == name);
@@ -84,7 +84,7 @@ fn boss() {
         suggest(
             boss.has_agent(),
             "An agent runs in the boss pane",
-            "No agent runs in the boss pane. Start claude or codex there",
+            &format!("No agent runs in the boss pane. Start {} there", agent.program()),
         );
     }
     if cfg!(target_os = "macos") {

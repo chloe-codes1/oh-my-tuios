@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf};
+use std::{collections::BTreeSet, env, fs, path::PathBuf};
 
 use anyhow::Result;
 
@@ -101,8 +101,16 @@ impl Installer<'_> {
             return Ok(());
         }
         println!("instructions:");
+        let mut paths = Vec::new();
         for agent in &self.settings.agents {
-            self.files.block(&agent.rules(), &sections.join("\n"), Marks::Markdown, Place::Bottom)?;
+            match agent.rules(&self.settings.agents) {
+                Some(path) if paths.contains(&path) => {}
+                Some(path) => paths.push(path),
+                None => println!("  skip {}: it has no file for your own instructions", agent.name()),
+            }
+        }
+        for path in paths {
+            self.files.block(&path, &sections.join("\n"), Marks::Markdown, Place::Bottom)?;
         }
         Ok(())
     }
@@ -124,9 +132,10 @@ impl Installer<'_> {
     }
 
     fn skills(&mut self, skills: &[Skill]) -> Result<()> {
-        for agent in &self.settings.agents {
+        let folders: BTreeSet<_> = self.settings.agents.iter().map(|agent| agent.skills()).collect();
+        for folder in folders {
             for (name, text) in skills {
-                let path = agent.skills().join(name).join("SKILL.md");
+                let path = folder.join(name).join("SKILL.md");
                 let text = self.render(text)?;
                 self.files.write(&path, text.as_bytes(), Existing::Keep)?;
             }
@@ -136,7 +145,7 @@ impl Installer<'_> {
 
     fn integrations(&self) {
         for agent in &self.settings.agents {
-            let name = agent.package();
+            let name = agent.integration();
             if find("tuios").is_none() || !agent.is_installed() {
                 println!("  skip the {name} integration: tuios or {} is not installed yet", agent.program());
                 continue;
