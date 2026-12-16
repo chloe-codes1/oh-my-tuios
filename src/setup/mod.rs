@@ -50,6 +50,9 @@ struct Choose {
     /// The command omt spin starts
     #[arg(long)]
     agent_command: Option<String>,
+    /// The command omt boss starts, for example 'claude --permission-mode acceptEdits'
+    #[arg(long)]
+    boss_command: Option<String>,
     /// An IANA name such as Asia/Seoul
     #[arg(long, value_parser = timezone)]
     timezone: Option<String>,
@@ -100,6 +103,7 @@ fn choices(modules: &[Module], choose: &Choose, saved: &Choices) -> Choices {
         timezone: or(choose.timezone.as_ref(), saved.timezone.as_ref()),
         agents: Some(Agent::choose(&choose.agents, saved.agents.as_deref())),
         agent_command: or(choose.agent_command.as_ref(), saved.agent_command.as_ref()),
+        boss_command: or(choose.boss_command.as_ref(), saved.boss_command.as_ref()),
         workspace: or(choose.workspace.as_ref(), saved.workspace.as_ref()),
         digest_hour: choose.digest_hour.or(saved.digest_hour),
         modules: Some(modules.to_vec()),

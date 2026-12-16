@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `plugins`, `rules` and `guards`, which are added only when you ask for them.
 - Claude Code, Codex, OpenCode, Cursor CLI, Copilot CLI and Pi as the boss or as workers, and `omt spin --agent` for one request.
 - A page that an agent can follow to install everything.
+- `--boss-command`, so that the boss can start with the permissions you choose.
 - `omt request cancel` closes a request that nobody needs any more.
 - `omt uninstall MODULE` removes one module.
 - One program, `omt`, for Homebrew and cargo.

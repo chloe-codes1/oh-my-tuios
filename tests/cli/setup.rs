@@ -322,7 +322,9 @@ fn doctor_says_what_is_missing_and_how_to_fix_it() {
     mac.home.tool("tuios", r#"echo '{"windows": [{"window_id": "a", "custom_name": "boss", "agent_state": "idle"}]}'"#);
     mac.home.tool("codex", r#"case "$*" in *untrusted*) exit 2;; esac"#);
     let report = mac.ok(&["doctor"]);
-    assert!(report.contains("ok    An agent runs in the boss pane") && report.contains("warn  This Codex version"));
+    assert!(
+        report.contains("ok    An agent runs in the boss pane") && report.contains("warn  The boss cannot open Codex")
+    );
 }
 
 #[test]
@@ -508,4 +510,30 @@ fn the_boss_opens_at_once_in_a_terminal() {
     expect.env("OMT", env!("CARGO_BIN_EXE_omt")).args(["-c", "spawn $env(OMT) boss; expect eof"]);
     succeed(&expect.output().unwrap());
     assert!(mac.home.calls().ends_with("tuios attach boss\n"), "{}", mac.home.calls());
+}
+
+#[test]
+fn the_boss_starts_with_the_permissions_you_chose() {
+    let mac = Mac::new();
+    mac.home.tool("codex", r#"case "$*" in *untrusted*) exit 2;; esac"#);
+    mac.ok(&["install"]);
+    assert!(mac.ok(&["doctor"]).contains("warn  The boss cannot open Codex"));
+    mac.ok(&["install", "--boss-command", "claude --permission-mode acceptEdits"]);
+    assert!(!mac.ok(&["doctor"]).contains("cannot open Codex"));
+    mac.ok(&["boss"]);
+    assert!(mac.home.calls().contains("start-agent claude --permission-mode acceptEdits -s boss"));
+    mac.ok(&["install", "--agents", "codex"]);
+    mac.ok(&["boss"]);
+    assert!(mac.home.calls().contains("start-agent codex -s boss"), "a command for another agent is not used");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_widens_the_boss_only_after_a_yes() {
+    for (answer, command) in [("", Value::Null), ("y", json!("claude --permission-mode acceptEdits"))] {
+        let mac = Mac::new();
+        mac.type_into("setup", &["", "", "claude, codex", "", answer, "n", "n", "n", "n"]);
+        let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
+        assert_eq!(settings["boss_command"], command);
+    }
 }

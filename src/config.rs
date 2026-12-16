@@ -97,6 +97,8 @@ pub(crate) struct Choices {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) agent_command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) boss_command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) workspace: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) digest_hour: Option<i8>,
@@ -122,6 +124,7 @@ pub(crate) struct Settings {
     pub(crate) zone: TimeZone,
     pub(crate) agents: Vec<Agent>,
     pub(crate) agent_command: String,
+    pub(crate) boss_command: String,
     pub(crate) workspace: PathBuf,
     pub(crate) digest_hour: i8,
     pub(crate) modules: Vec<Module>,
@@ -135,6 +138,8 @@ impl Settings {
     pub(crate) fn resolve(choices: Choices) -> Result<Self> {
         let agents = choices.agents.filter(|agents| !agents.is_empty()).unwrap_or_else(|| vec![Agent::Claude]);
         let worker = if agents.contains(&Agent::Codex) { Agent::Codex } else { agents[0] };
+        let boss = agents[0].program();
+        let boss_command = choices.boss_command.filter(|command| command.split_whitespace().next() == Some(boss));
         let zone = match choices.timezone {
             Some(name) => TimeZone::get(&name).with_context(|| format!("unknown timezone {name}"))?,
             None => TimeZone::system(),
@@ -144,11 +149,21 @@ impl Settings {
             language: choices.language.unwrap_or_else(|| "English".to_owned()),
             zone,
             agent_command: choices.agent_command.unwrap_or_else(|| worker.command().to_owned()),
+            boss_command: boss_command.unwrap_or_else(|| boss.to_owned()),
             agents,
             workspace: expand_home(&choices.workspace.unwrap_or_else(|| "~".to_owned())),
             digest_hour: choices.digest_hour.unwrap_or(9),
             modules: choices.modules.unwrap_or_default(),
         })
+    }
+
+    /// tuios gives a child no wider permissions than its parent. For a Claude boss that asks before every edit,
+    /// it adds an option that some Codex versions reject.
+    pub(crate) fn boss_limits_codex(&self) -> bool {
+        let mut words = self.boss_command.split([' ', '=']).skip_while(|word| *word != "--permission-mode");
+        self.agents[0] == Agent::Claude
+            && self.agent_command.split_whitespace().next() == Some(Agent::Codex.program())
+            && !matches!(words.nth(1), Some("acceptEdits" | "auto"))
     }
 
     /// Options the user set for this agent in `agent_command` still count.

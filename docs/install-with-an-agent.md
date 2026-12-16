@@ -9,6 +9,7 @@ This page is for a coding agent that sets up oh-my-tuios for someone. The person
 3. Ask the person, in one message:
    - What should agents call you, and in which language?
    - Which agents do you use: `claude`, `codex`, `opencode`, `cursor`, `copilot`, `pi`? Which one runs the boss, and which one does the work?
+   - If Claude Code runs the boss and Codex does the work: may the boss edit files without asking? It needs that to open Codex. If yes, add `--boss-command 'claude --permission-mode acceptEdits'`.
    - Do you want the optional modules `plugins`, `rules` or `guards`? Say what each one does, from the [README](../README.md#what-you-get).
    - Should a digest run every morning?
 

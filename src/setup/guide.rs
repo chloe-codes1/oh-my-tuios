@@ -103,6 +103,12 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
             choose.agent_command = Some(command.unwrap_or(answer));
         }
     }
+    let settings = Settings::resolve(choices(&[], choose, &saved))?;
+    if settings.boss_limits_codex()
+        && guide.confirm("Let the boss edit files without asking? It needs this to open Codex for you", false)?
+    {
+        choose.boss_command = Some("claude --permission-mode acceptEdits".to_owned());
+    }
     let uses = |agent| options.choose.agents.contains(&agent);
     let claude = uses(Agent::Claude);
     // Someone who set this up before has already said no to a module they do not have.
@@ -198,7 +204,7 @@ pub(crate) fn open_boss(settings: &Settings, tuios: &dyn Tuios) -> Result<()> {
     if fs::metadata(&flow).is_err() {
         bail!("The boss is not installed. Run omt install boss");
     }
-    let agent = settings.agents[0].program();
+    let agent = settings.boss_command.as_str();
     let windows = tuios::windows(tuios, &session).unwrap_or_default();
     match windows.iter().find(|window| window.custom_name == name) {
         Some(boss) if boss.has_agent() => {}

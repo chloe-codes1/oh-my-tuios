@@ -59,12 +59,13 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
             );
         }
     }
-    if settings.agents.contains(&Agent::Codex) && Agent::Codex.is_installed() {
+    if settings.boss_limits_codex() && Agent::Codex.is_installed() {
         suggest(
             run("codex", &["--ask-for-approval", "untrusted", "--version"]).is_ok(),
-            "Agents can start Codex panes",
-            "This Codex version rejects an option that tuios can add when an agent starts Codex. Open Codex panes \
-             yourself. See docs/troubleshooting.md",
+            "The boss can open Codex",
+            "The boss cannot open Codex: it asks before every edit, and this Codex version has no mode that narrow. \
+             To let it edit without asking, run omt install --boss-command 'claude --permission-mode acceptEdits', \
+             close the boss pane and run omt boss",
         );
     }
     for path in (Installer { files: &mut Files::load(true)?, settings }).hidden_skills()? {

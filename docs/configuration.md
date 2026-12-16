@@ -8,6 +8,7 @@ Settings are in `~/.config/oh-my-tuios/config.json`. `omt install` writes the fl
 | `language` | `--language` | `English` | The language the boss uses with you. Ledger records stay in English |
 | `agents` | `--agents` | the ones you have installed | Any of `claude`, `codex`, `opencode`, `cursor`, `copilot`, `pi`. `omt boss` starts the first one |
 | `agent_command` | `--agent-command` | `codex --approve-for-me`, or your first agent without Codex | What `omt spin` starts. Any command. `omt spin --agent NAME` changes it for one request |
+| `boss_command` | `--boss-command` | your first agent, without options | What `omt boss` starts. It must be your first agent. `claude --permission-mode acceptEdits` lets a Claude boss [open Codex](troubleshooting.md) |
 | `workspace` | `--workspace` | `~` | Where new sessions open |
 | `timezone` | `--timezone` | the system's | Used for deadlines and the digest |
 | `digest_hour` | `--digest-hour` | `9` | The hour of the morning digest, 0 to 23 |

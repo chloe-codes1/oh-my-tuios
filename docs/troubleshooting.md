@@ -8,7 +8,15 @@ The pane shows `invalid value 'untrusted' for '--ask-for-approval'`.
 
 tuios does not let an agent start a child with wider permissions than its own. To enforce that, it can add `--ask-for-approval untrusted` to the command. Codex 0.174.0 and 0.177.4 reject that value. This was seen with tuios 0.13.3, when Claude Code started Codex.
 
-Open the Codex pane yourself, outside an agent, then give it the request:
+A Claude boss that asks before every edit is narrower than any mode these versions have. Let the boss edit files without asking, and it can open Codex by itself:
+
+```sh
+omt install --boss-command 'claude --permission-mode acceptEdits'
+```
+
+Then close the boss pane and run `omt boss`. Claude Code still asks before other commands. For an agent you started yourself, add `--permission-mode acceptEdits` when you start it.
+
+To keep the boss as it is, open the Codex pane yourself, outside an agent, then give it the request:
 
 ```sh
 tuios list-agents -s SESSION --json    # find its window_id
