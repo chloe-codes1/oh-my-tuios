@@ -65,15 +65,15 @@ impl Store {
             .open(&self.path)
             .with_context(|| format!("opening {}", self.path.display()))?;
         file.lock()?;
-        if file.metadata()?.permissions().mode() & 0o077 != 0 {
-            file.set_permissions(Permissions::from_mode(0o600))?;
-        }
         let (mut ledger, complete) = replay(&mut file)?;
         let Some(change) = decide(&ledger)? else { return Ok((ledger, None)) };
         let event = Event { change: change.clone(), at: time::stamp(now) };
         let mut line = serde_json::to_vec(&event)?;
         line.push(b'\n');
         ledger.apply(event)?;
+        if file.metadata()?.permissions().mode() & 0o077 != 0 {
+            file.set_permissions(Permissions::from_mode(0o600))?;
+        }
         file.set_len(complete)?;
         file.write_all(&line)?;
         file.sync_all()?;

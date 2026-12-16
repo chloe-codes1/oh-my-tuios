@@ -8,7 +8,7 @@ entry() {
   printf '      url "%s"\n      sha256 "%s"\n' "$base/$file" "$(shasum -a 256 "$folder/$file" | cut -d' ' -f1)"
 }
 for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-gnu}; do
-  [ -s "$folder/omt-$target.tar.gz" ] || { echo "omt-$target.tar.gz is missing" >&2; exit 1; }
+  shasum -a 256 "$folder/omt-$target.tar.gz" >/dev/null
 done
 cat <<RUBY
 class Omt < Formula

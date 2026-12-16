@@ -90,9 +90,15 @@ impl Guarded {
         let missing = ASK.iter().filter(|rule| !asked.iter().any(|known| known == *rule));
         let ask: Vec<String> = missing.map(|rule| (*rule).to_owned()).collect();
         asked.extend(ask.iter().cloned().map(Value::String));
+        let entries = list(settings, "hooks", "PreToolUse")?;
+        let known = |command: &String| {
+            let mut hooks = entries.iter().filter_map(|entry| entry["hooks"].as_array()).flatten();
+            hooks.any(|hook| hook["command"] == **command)
+        };
+        let hook = hook.filter(|command| !known(command));
         if let Some(command) = &hook {
             let entry = json!({"matcher": "Bash", "hooks": [{"type": "command", "command": command}]});
-            list(settings, "hooks", "PreToolUse")?.push(entry);
+            entries.push(entry);
         }
         Some(Self { created, ask, hook })
     }
@@ -179,6 +185,15 @@ mod tests {
         ] {
             assert!(!starts_unreviewed_codex(allowed), "{allowed}");
         }
+    }
+
+    #[test]
+    fn a_hook_that_was_there_before_stays() {
+        let hook = "omt hook codex-guard";
+        let before = json!({"hooks": {"PreToolUse": [{"hooks": [{"command": "mine"}, {"command": hook}]}]}});
+        let mut settings = before.clone();
+        Guarded::add_to(&mut settings, Some(hook.to_owned()), false).unwrap().remove_from(&mut settings);
+        assert_eq!(settings, before);
     }
 
     #[test]
