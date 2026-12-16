@@ -8,7 +8,10 @@ use std::{
 use anyhow::Result;
 use clap::ValueEnum;
 
-use crate::{config, config::Agent, tuios};
+use crate::{
+    config::{self, Agent},
+    tuios::{self, Cli, Tuios},
+};
 
 pub(super) enum Package {
     Cask(&'static str),
@@ -103,10 +106,16 @@ impl Agent {
     }
 }
 
+const TIMEOUT: Duration = Duration::from_secs(120);
+
 pub(super) fn run(program: &str, args: &[&str]) -> Result<String> {
     let mut command = Command::new(program);
     command.args(args);
-    tuios::output(command, Some(Duration::from_secs(120)))
+    tuios::output(command, Some(TIMEOUT))
+}
+
+pub(super) fn run_tuios(args: &[&str]) -> Result<String> {
+    Cli::with_timeout(TIMEOUT).run(args)
 }
 
 pub(super) fn find(program: &str) -> Option<PathBuf> {

@@ -56,6 +56,8 @@ pub(super) struct Manifest {
 /// interrupted run leaves nothing behind that uninstall does not know.
 pub(super) struct Files {
     pub(super) dry_run: bool,
+    /// Keeps what is installed as it is, and only removes what is no longer wanted.
+    pub(super) only_remove: bool,
     pub(super) manifest: Manifest,
     touched: BTreeSet<PathBuf>,
 }
@@ -68,7 +70,7 @@ impl Files {
         } else {
             Manifest::default()
         };
-        Ok(Self { dry_run, manifest, touched: BTreeSet::new() })
+        Ok(Self { dry_run, only_remove: false, manifest, touched: BTreeSet::new() })
     }
 
     pub(super) fn manifest_path() -> PathBuf {
@@ -97,9 +99,13 @@ impl Files {
         !path.is_symlink() && fs::read(path).is_ok_and(|data| hash(&data) == *recorded)
     }
 
-    pub(super) fn write(&mut self, path: &Path, data: &[u8], existing: Existing) -> Result<bool> {
+    pub(super) fn keep(&mut self, path: &Path) {
         self.touched.insert(path.to_owned());
-        if !path.is_symlink() && fs::read(path).is_ok_and(|current| current == data) {
+    }
+
+    pub(super) fn write(&mut self, path: &Path, data: &[u8], existing: Existing) -> Result<bool> {
+        self.keep(path);
+        if self.only_remove || !path.is_symlink() && fs::read(path).is_ok_and(|current| current == data) {
             return Ok(false);
         }
         let present = path.symlink_metadata().is_ok();
@@ -142,7 +148,11 @@ impl Files {
     }
 
     pub(super) fn block(&mut self, path: &Path, body: &str, marks: Marks, place: Place) -> Result<()> {
-        self.touched.insert(path.to_owned());
+        self.keep(path);
+        // Several modules share the block for agents, so removing one changes it.
+        if self.only_remove && matches!(marks, Marks::Shell) {
+            return Ok(());
+        }
         let current = if path.is_file() { fs::read_to_string(path)? } else { String::new() };
         let (start, end) = marks.pair();
         let block = format!("{start}\n{}\n{end}\n", body.trim());
@@ -153,7 +163,7 @@ impl Files {
         let text = match place {
             Place::Top => format!("{block}{rest}"),
             Place::Bottom if rest.is_empty() => block,
-            Place::Bottom => format!("{}\n\n{block}", rest.strip_suffix('\n').unwrap_or(&rest)),
+            Place::Bottom => format!("{rest}\n{block}"),
         };
         self.say("add a marked block to", path.display());
         self.manifest.blocks.entry(path.to_owned()).or_insert_with(|| !path.exists());
@@ -206,7 +216,7 @@ impl Files {
         if created && rest.trim().is_empty() {
             return if self.dry_run { Ok(()) } else { Ok(fs::remove_file(path)?) };
         }
-        self.edit(path, &format!("{}\n", rest.trim_end_matches('\n')))
+        self.edit(path, &rest)
     }
 
     fn remove(&self, path: &Path) -> Result<()> {
@@ -239,9 +249,10 @@ pub(super) fn without_block(text: &str) -> Option<String> {
         let (start, end) = marks.pair();
         let (before, rest) = text.split_once(start)?;
         let (_, after) = rest.split_once(end)?;
-        let before = before.trim_end_matches('\n');
-        let gap = if before.trim().is_empty() { "" } else { "\n" };
-        Some(format!("{before}{gap}{}", after.trim_start_matches('\n')))
+        let before = before.strip_suffix('\n').unwrap_or(before);
+        let after = after.strip_prefix('\n').unwrap_or(after);
+        let gap = if before.is_empty() || before.ends_with('\n') || after.is_empty() { "" } else { "\n" };
+        Some(format!("{before}{gap}{after}"))
     })
 }
 

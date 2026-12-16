@@ -99,7 +99,7 @@ pub(super) fn install(files: &mut Files, settings: &Settings) -> Result<()> {
         plist::to_writer_xml(&mut text, &job)?;
         files.manifest.jobs.insert(job.label.to_owned());
         let changed = files.write(&path, &text, Existing::Replace)?;
-        if !changed && is_loaded(job.label) {
+        if files.only_remove || (!changed && is_loaded(job.label)) {
             continue;
         }
         files.say("load", job.label);

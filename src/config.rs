@@ -103,6 +103,8 @@ pub(crate) struct Choices {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) digest_hour: Option<i8>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) schedule: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) modules: Option<Vec<Module>>,
 }
 

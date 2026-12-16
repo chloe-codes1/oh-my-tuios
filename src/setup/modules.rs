@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, env, fs, path::PathBuf};
 use anyhow::Result;
 
 use super::{
-    agent::{find, omt, run},
+    agent::{find, omt, run, run_tuios},
     files::{Existing, Files, Marks, Place, without_block},
     guards, plugins,
 };
@@ -68,6 +68,10 @@ impl Installer<'_> {
             }
             Module::Agents => {
                 self.skills(&AGENT_SKILLS)?;
+                if self.files.only_remove {
+                    self.files.keep(&config::home().join(".codex/config.toml"));
+                    return Ok(());
+                }
                 self.integrations();
                 if self.settings.agents.contains(&Agent::Codex) { self.codex() } else { Ok(()) }
             }
@@ -81,6 +85,10 @@ impl Installer<'_> {
                 }
                 self.skills(&BOSS_SKILLS)?;
                 self.tuios("boss", include_str!("../../assets/boss/tuios.toml"))
+            }
+            Module::Plugins | Module::Guards if self.files.only_remove => {
+                self.files.keep(&plugins::ponytail_settings());
+                Ok(())
             }
             Module::Plugins => plugins::install(self.files, &self.settings.agents),
             Module::Rules => Ok(()),
@@ -175,7 +183,7 @@ impl Installer<'_> {
             }
             self.files.say("run", format!("tuios integration install {name}"));
             if !self.files.dry_run
-                && let Err(error) = run("tuios", &["integration", "install", name])
+                && let Err(error) = run_tuios(&["integration", "install", name])
             {
                 eprintln!("  warning: {error:#}");
             }

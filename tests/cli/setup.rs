@@ -48,7 +48,7 @@ impl Mac {
     fn type_into(&self, command: &str, answers: &[&str]) -> String {
         let script = r#"
             set timeout 20
-            spawn $env(OMT) $env(COMMAND)
+            spawn $env(OMT) {*}$env(COMMAND)
             foreach answer [split $env(ANSWERS) "|"] {
                 expect "\\] "
                 send "$answer\r"
@@ -495,6 +495,7 @@ fn variables_from_warp_do_not_reach_tuios() {
     mac.home.tool("tuios", &format!("env >> '{}'\necho '{{\"windows\": []}}'", mac.path("seen").display()));
     let variables = [("WARP_SESSION", "1"), ("TERM_PROGRAM", "WarpTerminal"), ("KEEP_ME", "yes")];
     succeed(&mac.home.omt().arg("boss").envs(variables).output().unwrap());
+    succeed(&mac.home.omt().args(["install", "agents"]).envs(variables).output().unwrap());
     let seen = mac.read("seen");
     assert!(seen.contains("KEEP_ME=yes") && !seen.contains("WARP_") && !seen.contains("TERM_PROGRAM"), "{seen}");
 }
@@ -535,5 +536,58 @@ fn setup_widens_the_boss_only_after_a_yes() {
         mac.type_into("setup", &["", "", "claude, codex", "", answer, "n", "n", "n", "n"]);
         let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
         assert_eq!(settings["boss_command"], command);
+    }
+}
+
+#[test]
+fn removing_one_module_leaves_the_others_alone() {
+    let mac = Mac::new();
+    mac.ok(&["install", "shell", "look", "agents", "plugins", "guards", "boss", "--schedule"]);
+    mac.write(".config/oh-my-tuios/oh-my-tuios.zsh", "edited\n");
+    fs::remove_file(mac.home.log()).unwrap();
+    mac.ok(&["uninstall", "look"]);
+    assert_eq!(mac.read(".config/oh-my-tuios/oh-my-tuios.zsh"), "edited\n");
+    assert!(!mac.path(&tuios("config.d/50-oh-my-tuios-look.toml")).exists());
+    assert_eq!(mac.home.calls(), "", "removing a module starts nothing");
+}
+
+#[test]
+fn uninstall_works_without_readable_settings() {
+    let mac = Mac::new();
+    mac.ok(&["install", "shell"]);
+    mac.write(".config/oh-my-tuios/config.json", "{\n");
+    mac.ok(&["uninstall"]);
+    assert!(!mac.path(".zshrc").exists());
+}
+
+#[test]
+fn uninstall_gives_back_the_same_bytes() {
+    for own in ["mine", "mine\n", "mine\n\n\n", "\nmine"] {
+        let mac = Mac::new();
+        mac.write(".zshrc", own);
+        mac.write(".codex/config.toml", own);
+        mac.ok(&["install"]);
+        mac.ok(&["install", "--user", "Alex"]);
+        mac.ok(&["uninstall"]);
+        assert_eq!((mac.read(".zshrc").as_str(), mac.read(".codex/config.toml").as_str()), (own, own));
+    }
+    let mac = Mac::new();
+    mac.write(".zshrc", "one=1");
+    mac.ok(&["install", "shell"]);
+    mac.write(".zshrc", &format!("{}two=2\n", mac.read(".zshrc")));
+    mac.ok(&["uninstall"]);
+    assert_eq!(mac.read(".zshrc"), "one=1\ntwo=2\n");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_remembers_whether_you_wanted_the_schedule() {
+    for (answer, jobs) in [("n", false), ("y", true)] {
+        let mac = Mac::new();
+        mac.home.tool("brew", "exit 1");
+        mac.type_into("setup --agents pi --agent-command pi", &["", "", "n", answer, "y"]);
+        mac.home.tool("brew", "");
+        mac.ok(&["setup", "--yes"]);
+        assert_eq!(mac.path("Library/LaunchAgents/oh-my-tuios.digest.plist").exists(), jobs, "{answer}");
     }
 }

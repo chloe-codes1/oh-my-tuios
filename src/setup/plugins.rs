@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fs, path::PathBuf};
 
 use anyhow::Result;
 use serde_json::Value;
@@ -21,9 +21,13 @@ const PLUGINS: [Plugin; 4] = [
     Plugin { id: "codex@openai-codex", source: "openai/codex-plugin-cc", agents: &[Agent::Claude] },
 ];
 
+pub(super) fn ponytail_settings() -> PathBuf {
+    config::home().join(".config/ponytail/config.json")
+}
+
 /// A plugin that cannot be installed must not stop the rest of the setup.
 pub(super) fn install(files: &mut Files, agents: &[Agent]) -> Result<()> {
-    files.seed(&config::home().join(".config/ponytail/config.json"), b"{\n  \"defaultMode\": \"lite\"\n}\n")?;
+    files.seed(&ponytail_settings(), b"{\n  \"defaultMode\": \"lite\"\n}\n")?;
     for agent in agents {
         if !BOTH.contains(agent) {
             println!("  skip {}: add its plugins yourself", agent.name());

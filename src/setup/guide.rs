@@ -128,11 +128,11 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
             modules.push(module);
         }
     }
-    let schedule =
-        options.choose.schedule || guide.confirm("Run a morning digest and a check every five minutes?", true)?;
+    let schedule = options.choose.schedule
+        || guide.confirm("Run a morning digest and a check every five minutes?", saved.schedule.unwrap_or(true))?;
     let choose = Choose { schedule, ..options.choose };
     if !choose.dry_run {
-        save(&choices(&modules, &choose, &saved))?;
+        save(&Choices { schedule: Some(schedule), ..choices(&modules, &choose, &saved) })?;
     }
     programs(&guide, &choose.agents)?;
     println!("\nFiles");

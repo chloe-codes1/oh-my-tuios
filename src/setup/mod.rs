@@ -106,6 +106,7 @@ fn choices(modules: &[Module], choose: &Choose, saved: &Choices) -> Choices {
         boss_command: or(choose.boss_command.as_ref(), saved.boss_command.as_ref()),
         workspace: or(choose.workspace.as_ref(), saved.workspace.as_ref()),
         digest_hour: choose.digest_hour.or(saved.digest_hour),
+        schedule: choose.schedule.then_some(true).or(saved.schedule),
         modules: Some(modules.to_vec()),
     }
 }
@@ -120,12 +121,11 @@ fn install(modules: Vec<Module>, choose: &Choose) -> Result<()> {
     if modules.is_empty() {
         modules = Module::DEFAULT.to_vec();
     }
-    converge(modules, choose, &saved)
+    converge(Files::load(choose.dry_run)?, modules, choose, &saved)
 }
 
 /// Makes the files match exactly these modules.
-fn converge(mut modules: Vec<Module>, choose: &Choose, saved: &Choices) -> Result<()> {
-    let mut files = Files::load(choose.dry_run)?;
+fn converge(mut files: Files, mut modules: Vec<Module>, choose: &Choose, saved: &Choices) -> Result<()> {
     modules.sort_unstable();
     modules.dedup();
     let choices = choices(&modules, choose, saved);
@@ -138,7 +138,9 @@ fn converge(mut modules: Vec<Module>, choose: &Choose, saved: &Choices) -> Resul
     }
     let mut installer = Installer { files: &mut files, settings: &settings };
     for module in &modules {
-        println!("{}:", name(*module));
+        if !installer.files.only_remove {
+            println!("{}:", name(*module));
+        }
         installer.install(*module)?;
     }
     installer.instructions(&modules)?;
@@ -160,14 +162,18 @@ impl UninstallOptions {
         if !Files::manifest_path().is_file() {
             bail!("oh-my-tuios is not installed.");
         }
-        let saved = Choices::load()?;
-        let installed = saved.modules.clone().unwrap_or_default();
-        if let Some(missing) = self.modules.iter().find(|module| !installed.contains(module)) {
-            bail!("{} is not installed.", name(*missing));
-        }
-        let kept: Vec<Module> = installed.into_iter().filter(|module| !self.modules.contains(module)).collect();
-        if !self.modules.is_empty() && !kept.is_empty() {
-            return converge(kept, &Choose { dry_run: self.dry_run, ..Choose::default() }, &saved);
+        if !self.modules.is_empty() {
+            let saved = Choices::load()?;
+            let mut kept = saved.modules.clone().unwrap_or_default();
+            if let Some(missing) = self.modules.iter().find(|module| !kept.contains(module)) {
+                bail!("{} is not installed.", name(*missing));
+            }
+            kept.retain(|module| !self.modules.contains(module));
+            if !kept.is_empty() {
+                let mut files = Files::load(self.dry_run)?;
+                files.only_remove = true;
+                return converge(files, kept, &Choose { dry_run: self.dry_run, ..Choose::default() }, &saved);
+            }
         }
         let mut files = Files::load(self.dry_run)?;
         schedule::uninstall(&mut files);
