@@ -22,7 +22,7 @@ search() { # LABEL GREP-ARGUMENTS...
 }
 
 failed=0
-search "Home folder path" -E '/(Users|home)/[a-z][a-z0-9._-]+'
+search "Home folder path" -E '/(Users|home)/[A-Za-z][A-Za-z0-9._-]+'
 search "Email address" -P '[A-Za-z0-9._%+-]+@(?!example\.|users\.noreply\.|noreply\.)[A-Za-z0-9-]+\.(com|net|org|io|dev|ca|kr|edu)\b'
 words=$(mktemp)
 trap 'rm -f "$words"' EXIT

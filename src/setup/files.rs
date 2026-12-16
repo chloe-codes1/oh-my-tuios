@@ -88,6 +88,10 @@ impl Files {
         replace(&Self::manifest_path(), &text)
     }
 
+    pub(super) fn installed(&self, path: &Path) -> bool {
+        self.manifest.files.contains_key(path)
+    }
+
     fn is_untouched(&self, path: &Path) -> bool {
         let Some(recorded) = self.manifest.files.get(path) else { return false };
         !path.is_symlink() && fs::read(path).is_ok_and(|data| hash(&data) == *recorded)
@@ -100,7 +104,7 @@ impl Files {
         }
         let present = path.symlink_metadata().is_ok();
         if present && existing == Existing::Keep && !self.manifest.files.contains_key(path) {
-            println!("  keep your own {}", path.display());
+            println!("  keep your own {}, so ours is not installed", path.display());
             return Ok(false);
         }
         let backup = (present && !self.is_untouched(path)).then(|| self.back_up(path)).transpose()?;

@@ -6,7 +6,6 @@ Run `omt doctor` first. Fix any line that starts with `FAIL`.
 
 ```sh
 omt boss
-tuios attach boss
 ```
 
 The boss is in tab 1 and the request board is in tab 2. If the agent asks whether you trust the folder, answer it. In Codex, approve the tuios hooks when it asks.

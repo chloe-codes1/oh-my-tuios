@@ -44,6 +44,23 @@ impl Mac {
         text(&output)
     }
 
+    /// Answers questions in a real terminal.
+    fn type_into(&self, command: &str, answers: &[&str]) -> String {
+        let script = r#"
+            set timeout 20
+            spawn $env(OMT) $env(COMMAND)
+            foreach answer [split $env(ANSWERS) "|"] {
+                expect "\\] "
+                send "$answer\r"
+            }
+            expect eof
+            exit [lindex [wait] 3]
+        "#;
+        let mut expect = self.home.command("/usr/bin/expect");
+        expect.envs([("OMT", env!("CARGO_BIN_EXE_omt")), ("COMMAND", command), ("ANSWERS", &answers.join("|"))]);
+        text(&expect.args(["-c", script]).output().unwrap())
+    }
+
     fn path(&self, path: &str) -> PathBuf {
         self.home.path.join(path)
     }
@@ -404,18 +421,91 @@ fn opencode_keeps_reading_the_claude_instructions_you_have() {
 fn setup_asks_which_agent_runs_the_boss_and_which_does_the_work() {
     let mac = Mac::new();
     mac.home.tool("pi", "");
-    let script = r#"
-        set timeout 20
-        spawn $env(OMT) setup
-        foreach answer {"" "" "pi, claude" "claude --model sonnet" n n n n} {
-            expect "\\] "
-            send "$answer\r"
-        }
-        expect eof
-    "#;
-    let mut setup = mac.home.command("/usr/bin/expect");
-    succeed(&setup.env("OMT", env!("CARGO_BIN_EXE_omt")).args(["-c", script]).output().unwrap());
+    mac.type_into("setup", &["", "", "pi, claude", "claude --model sonnet", "n", "n", "n", "n"]);
     let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
     assert_eq!(settings["agents"], json!(["pi", "claude"]));
     assert_eq!(settings["agent_command"], "claude --model sonnet");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_asks_again_after_a_typo() {
+    let mac = Mac::new();
+    mac.type_into("setup", &["Alex", "", "claude, gemini", "claude", "", "n", "n", "n", "n"]);
+    let settings: Value = serde_json::from_str(&mac.read(".config/oh-my-tuios/config.json")).unwrap();
+    assert_eq!((&settings["user_name"], &settings["agents"]), (&json!("Alex"), &json!(["claude"])));
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_remembers_your_answers_when_a_program_cannot_be_installed() {
+    let mac = Mac::new();
+    mac.home.tool("brew", "exit 1");
+    mac.fails(&["setup", "--yes", "--user", "Alex", "--language", "Korean"]);
+    mac.home.tool("brew", "");
+    mac.ok(&["setup", "--yes"]);
+    assert!(mac.read(".config/oh-my-tuios/boss-flow.md").contains("Use Korean when talking with Alex"));
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn setup_does_not_add_a_module_you_said_no_to_before() {
+    let mac = Mac::new();
+    mac.ok(&["install", "look"]);
+    mac.ok(&["setup", "--yes"]);
+    assert!(!mac.home.calls().contains("plugin"));
+}
+
+#[test]
+fn one_module_can_be_removed() {
+    let mac = Mac::new();
+    mac.write(".claude/settings.json", "{}\n");
+    mac.ok(&["install", "look", "boss", "--schedule"]);
+    let without = mac.files();
+    mac.ok(&["install", "keys", "guards", "rules"]);
+    let with = mac.files();
+    assert!(mac.ok(&["uninstall", "keys", "guards", "rules", "--dry-run"]).contains("would remove"));
+    assert_eq!(mac.files(), with);
+    mac.ok(&["uninstall", "keys", "guards", "rules"]);
+    assert_eq!(mac.files(), without);
+    assert!(mac.fails(&["uninstall", "keys"]).contains("keys is not installed"));
+    mac.ok(&["uninstall", "boss"]);
+    assert!(!mac.path("Library/LaunchAgents/oh-my-tuios.digest.plist").exists());
+    assert!(!mac.path(".claude/skills/spin").join("SKILL.md").exists());
+    mac.ok(&["uninstall", "look"]);
+    assert!(!mac.path(".config/oh-my-tuios/manifest.json").exists());
+}
+
+#[test]
+fn doctor_names_a_skill_of_yours_that_hides_ours() {
+    let mac = Mac::new();
+    mac.write(".claude/skills/done/SKILL.md", "my own done\n");
+    mac.ok(&["install", "boss", "--agents", "claude"]);
+    let report = mac.ok(&["doctor"]);
+    assert!(report.contains("warn") && report.contains(".claude/skills/done/SKILL.md"), "{report}");
+    assert!(!report.contains("skills/spin"), "{report}");
+}
+
+#[test]
+fn variables_from_warp_do_not_reach_tuios() {
+    let mac = Mac::new();
+    mac.ok(&["install"]);
+    mac.home.tool("tuios", &format!("env >> '{}'\necho '{{\"windows\": []}}'", mac.path("seen").display()));
+    let variables = [("WARP_SESSION", "1"), ("TERM_PROGRAM", "WarpTerminal"), ("KEEP_ME", "yes")];
+    succeed(&mac.home.omt().arg("boss").envs(variables).output().unwrap());
+    let seen = mac.read("seen");
+    assert!(seen.contains("KEEP_ME=yes") && !seen.contains("WARP_") && !seen.contains("TERM_PROGRAM"), "{seen}");
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn the_boss_opens_at_once_in_a_terminal() {
+    let mac = Mac::new();
+    mac.ok(&["install"]);
+    mac.ok(&["boss"]);
+    assert!(!mac.home.calls().contains("tuios attach"));
+    let mut expect = mac.home.command("/usr/bin/expect");
+    expect.env("OMT", env!("CARGO_BIN_EXE_omt")).args(["-c", "spawn $env(OMT) boss; expect eof"]);
+    succeed(&expect.output().unwrap());
+    assert!(mac.home.calls().ends_with("tuios attach boss\n"), "{}", mac.home.calls());
 }

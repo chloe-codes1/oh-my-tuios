@@ -38,7 +38,6 @@ Then open a new terminal:
 
 ```sh
 omt boss            # open the boss and its request board
-tuios attach boss
 ```
 
 New here? Follow the [five-minute tutorial](docs/tutorial.md).
@@ -119,7 +118,7 @@ The same parts make a small [software factory](docs/factory.md): agree, plan, bu
 | `omt spin` | Give a request to an agent in its own pane |
 | `omt board`, `omt digest` | See every request, or only what needs you today |
 | `omt reap` | Report the panes of finished requests, or close them |
-| `omt uninstall` | Undo the changes |
+| `omt uninstall [MODULE...]` | Undo the changes, all of them or one module |
 
 ## Documentation
 

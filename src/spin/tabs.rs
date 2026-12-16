@@ -86,9 +86,10 @@ pub(super) fn keep_master(tuios: &dyn Tuios, tab: &Tab, boss: &PaneId) {
     }
 }
 
-pub(super) fn check_layout(tuios: &dyn Tuios, session: &str) {
-    let layout = tuios::layout(tuios, session).unwrap_or_else(|error| format!("unknown ({error:#})"));
-    if layout != "master-stack" {
-        eprintln!("warning: the session {session} uses the layout {layout}. Press ctrl+a space in it once.");
-    }
+/// tuios knows the layout only after someone has opened the session.
+pub(super) fn layout_warning(tuios: &dyn Tuios, session: &str) -> Option<String> {
+    let layout = tuios::layout(tuios, session).unwrap_or_default();
+    let fine = matches!(layout.as_str(), "master-stack" | "unknown" | "");
+    (!fine)
+        .then(|| format!("the session {session} uses the layout {layout}. Press your leader key, then space, in it."))
 }

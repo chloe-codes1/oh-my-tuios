@@ -39,7 +39,7 @@ tuios warns about keys spelled with `alt+` on macOS, and its own tmux preset has
 
 ## The dock flickers or shows Warp messages
 
-The tuios daemon was started from Warp without the `tuios` shell function. Finish your work, end the daemon with `tuios kill-server`, and start tuios from a new terminal. This ends every running pane.
+The tuios daemon was started from Warp without `omt boss` or the `tuios` shell function. Finish your work, end the daemon with `tuios kill-server`, and start tuios from a new terminal. This ends every running pane.
 
 ## Agent state shows up late in the ledger
 

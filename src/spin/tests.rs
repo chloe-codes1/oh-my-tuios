@@ -296,3 +296,11 @@ fn one_request_can_use_another_agent() {
         assert!(tuios.called(&["start-agent", "-s", "requests", command, "--name"]).is_some(), "{args:?}");
     }
 }
+
+#[test]
+fn only_a_layout_that_is_known_and_wrong_gives_a_warning() {
+    for (layout, warns) in [("master-stack", false), ("unknown", false), ("", false), ("bsp", true)] {
+        let tuios = FakeTuios::default().with("requests", &[], layout);
+        assert_eq!(tabs::layout_warning(&tuios, "requests").is_some(), warns, "{layout}");
+    }
+}

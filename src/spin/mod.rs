@@ -178,7 +178,9 @@ impl Spin<'_> {
             tab.close_first_shells(self.tuios);
             started?
         };
-        tabs::check_layout(self.tuios, &tab.session);
+        if let Some(warning) = tabs::layout_warning(self.tuios, &tab.session) {
+            eprintln!("warning: {warning}");
+        }
         let title = format!("{} {}", request.id, short_title(request.heading()));
         self.tuios.run(&["set-workspace-name", "-s", &tab.session, &tab.workspace.to_string(), &title])?;
         Ok((tab.session, started))

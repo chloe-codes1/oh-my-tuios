@@ -15,7 +15,7 @@
 | `assets/` | Settings, skills and rules, one folder for each module |
 | `tests/cli/` | Tests that run the real program in a temporary home |
 
-Files in `assets/` can contain `{{USER}}`, `{{LANGUAGE}}`, `{{HOME}}` and `{{OMT}}`, which are filled in on install.
+Files in `assets/` can contain `{{USER}}`, `{{LANGUAGE}}`, `{{CONFIG}}` and `{{OMT}}`, which are filled in on install.
 
 ## The ledger
 

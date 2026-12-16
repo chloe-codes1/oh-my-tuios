@@ -7,6 +7,8 @@ Press `ctrl+a`, let go, then press the key.
 | `%` or `\|` | Split left and right |
 | `"` or `-` | Split top and bottom |
 | `h` `j` `k` `l` | Move between panes |
+| `z` | Make the pane full screen, or go back |
+| `x` | Close the pane |
 | `P` | Rename the pane |
 
 | Tabs and sessions | |

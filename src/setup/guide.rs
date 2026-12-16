@@ -11,7 +11,7 @@ use clap::ValueEnum;
 use super::{
     Choose, SetupOptions,
     agent::{Package, find, run},
-    install,
+    choices, install, save,
 };
 use crate::{
     config::{self, Agent, Choices, Module, Settings},
@@ -57,7 +57,7 @@ impl Guide {
     fn run(&self, command: &[&str]) -> Result<()> {
         println!("  $ {}", command.join(" "));
         if !self.dry_run && !Command::new(command[0]).args(&command[1..]).status()?.success() {
-            bail!("That command failed. Fix it, then run omt setup again. It continues where it stopped.");
+            bail!("That command failed. Fix it, then run omt setup again. It remembers your answers.");
         }
         Ok(())
     }
@@ -85,10 +85,14 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
         let names = |agents: &[Agent]| agents.iter().map(|agent| agent.name()).collect::<Vec<_>>().join(", ");
         let default = names(&Agent::choose(&[], saved.agents.as_deref()));
         let all = names(Agent::value_variants());
-        let answer = guide.ask(&format!("Which agents do you use? The first one runs the boss. ({all})"), &default)?;
-        for name in answer.split([',', ' ']).filter(|name| !name.is_empty()) {
-            let Ok(agent) = Agent::from_str(name, true) else { bail!("Unknown agent {name}. Choose from {all}.") };
-            choose.agents.push(agent);
+        let question = format!("Which agents do you use? The first one runs the boss. ({all})");
+        while choose.agents.is_empty() {
+            let answer = guide.ask(&question, &default)?;
+            let chosen = answer.split([',', ' ']).filter(|name| !name.is_empty());
+            match chosen.map(|name| Agent::from_str(name, true).map_err(|_| name)).collect() {
+                Ok(agents) => choose.agents = agents,
+                Err(name) => println!("Unknown agent {name}. Choose from {all}."),
+            }
         }
     }
     if choose.agent_command.is_none() {
@@ -101,7 +105,9 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
     }
     let uses = |agent| options.choose.agents.contains(&agent);
     let claude = uses(Agent::Claude);
-    let mut modules = saved.modules.unwrap_or_else(|| Module::DEFAULT.to_vec());
+    // Someone who set this up before has already said no to a module they do not have.
+    let first_time = saved.modules.is_none();
+    let mut modules = saved.modules.clone().unwrap_or_else(|| Module::DEFAULT.to_vec());
     for (module, question, default, fits) in [
         (
             Module::Plugins,
@@ -112,17 +118,20 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
         (Module::Rules, "Add short working rules to your agents' instructions?", false, true),
         (Module::Guards, "Make Claude Code ask before it pushes, opens a PR or comments?", false, claude),
     ] {
-        if fits && !modules.contains(&module) && guide.confirm(question, default)? {
+        if fits && !modules.contains(&module) && guide.confirm(question, default && first_time)? {
             modules.push(module);
         }
     }
-    programs(&guide, &options.choose.agents)?;
     let schedule =
         options.choose.schedule || guide.confirm("Run a morning digest and a check every five minutes?", true)?;
-    println!("\nFiles");
     let choose = Choose { schedule, ..options.choose };
+    if !choose.dry_run {
+        save(&choices(&modules, &choose, &saved))?;
+    }
+    programs(&guide, &choose.agents)?;
+    println!("\nFiles");
     let agents = choose.agents.clone();
-    install(modules, choose)?;
+    install(modules, &choose)?;
     next_steps(&agents);
     Ok(())
 }
@@ -215,6 +224,9 @@ pub(crate) fn open_boss(settings: &Settings, tuios: &dyn Tuios) -> Result<()> {
             Ok(_) => println!("Opened the request board in tab 2."),
             Err(error) => println!("{error:#}"),
         }
+    }
+    if io::stdin().is_terminal() && io::stdout().is_terminal() && env::var_os("TUIOS_PANE_ID").is_none() {
+        return tuios::attach(&session);
     }
     println!("Open it with: tuios attach {session}");
     Ok(())

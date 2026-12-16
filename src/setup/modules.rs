@@ -132,8 +132,7 @@ impl Installer<'_> {
     }
 
     fn skills(&mut self, skills: &[Skill]) -> Result<()> {
-        let folders: BTreeSet<_> = self.settings.agents.iter().map(|agent| agent.skills()).collect();
-        for folder in folders {
+        for folder in self.skill_folders() {
             for (name, text) in skills {
                 let path = folder.join(name).join("SKILL.md");
                 let text = self.render(text)?;
@@ -141,6 +140,30 @@ impl Installer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Skills of the user with the name of one of ours.
+    pub(super) fn hidden_skills(&self) -> Result<Vec<PathBuf>> {
+        let mut hidden = Vec::new();
+        for (module, skills) in [(Module::Agents, &AGENT_SKILLS), (Module::Boss, &BOSS_SKILLS)] {
+            if !self.settings.modules.contains(&module) {
+                continue;
+            }
+            for folder in self.skill_folders() {
+                for (name, text) in skills {
+                    let path = folder.join(name).join("SKILL.md");
+                    let ours = self.render(text)?;
+                    if !self.files.installed(&path) && fs::read_to_string(&path).is_ok_and(|text| text != ours) {
+                        hidden.push(path);
+                    }
+                }
+            }
+        }
+        Ok(hidden)
+    }
+
+    fn skill_folders(&self) -> BTreeSet<PathBuf> {
+        self.settings.agents.iter().map(|agent| agent.skills()).collect()
     }
 
     fn integrations(&self) {

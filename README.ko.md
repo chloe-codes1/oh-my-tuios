@@ -36,7 +36,6 @@ oh-my-tuios를 설정해줘. https://raw.githubusercontent.com/chloe-codes1/oh-m
 
 ```sh
 omt boss            # boss와 요청 보드 열기
-tuios attach boss
 ```
 
 ## 쓰는 agent를 고릅니다
@@ -79,6 +78,6 @@ omt spin R-001 --agent cursor                # 이 요청만 다른 agent로
 
 - tuios 설정은 `config.d`에 넣고, 내 `config.toml`이 항상 우선합니다.
 - `~/.zshrc`와 agent 지침 파일(`CLAUDE.md`, `AGENTS.md`)에는 표시된 구역 하나만 추가합니다. 이미 있는 skill은 그대로 둡니다.
-- `omt uninstall`로 되돌립니다.
+- `omt uninstall`로 모두, `omt uninstall keys`로 모듈 하나만 되돌립니다.
 
 문제가 있으면 `omt doctor`를 실행하세요. 자세한 문서는 영어로 되어 있습니다: [튜토리얼](docs/tutorial.md), [작업 흐름](docs/workflow.md), [설정](docs/configuration.md), [문제 해결](docs/troubleshooting.md)

@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     env,
     io::Read,
+    os::unix::process::CommandExt,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -32,10 +33,26 @@ impl Cli {
 
 impl Tuios for Cli {
     fn run(&self, args: &[&str]) -> Result<String> {
-        let mut command = Command::new("tuios");
+        let mut command = command();
         command.args(args);
         output(command, self.timeout)
     }
+}
+
+/// tuios passes its variables on to every pane, where those of Warp make agents send Warp notifications.
+fn command() -> Command {
+    let mut command = Command::new("tuios");
+    for (name, _) in env::vars_os() {
+        if name.to_str().is_some_and(|name| name.starts_with("WARP_") || name.starts_with("TERM_PROGRAM")) {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
+/// Shows a session in this terminal. Returns only when that fails.
+pub(crate) fn attach(session: &str) -> Result<()> {
+    Err(command().args(["attach", session]).exec()).context("could not run tuios")
 }
 
 /// Runs a program and returns what it printed. The timeout covers programs that hang while

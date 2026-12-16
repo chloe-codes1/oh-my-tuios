@@ -78,4 +78,6 @@ A plugin is other people's text that your agent follows. Read it before you add 
 
 `brew upgrade omt`, then `omt install`.
 
+`omt uninstall keys` removes one module and keeps the rest. Plugins stay installed.
+
 `omt uninstall` removes the files and blocks it added and restores the ones it backed up. It keeps files you edited, your settings, your ledger, the programs, and the tuios agent integration.

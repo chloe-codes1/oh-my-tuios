@@ -4,7 +4,8 @@ use anyhow::{Result, bail};
 
 use super::{
     agent::{find, run},
-    modules::tuios_settings,
+    files::Files,
+    modules::{Installer, tuios_settings},
     schedule,
 };
 use crate::{
@@ -64,6 +65,12 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
             "Agents can start Codex panes",
             "This Codex version rejects an option that tuios can add when an agent starts Codex. Open Codex panes \
              yourself. See docs/troubleshooting.md",
+        );
+    }
+    for path in (Installer { files: &mut Files::load(true)?, settings }).hidden_skills()? {
+        println!(
+            "warn  Your own skill {} has the name of one of ours. Rename it, then run omt install",
+            path.display()
         );
     }
     if settings.modules.contains(&Module::Boss) {
