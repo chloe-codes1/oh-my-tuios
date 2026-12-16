@@ -362,6 +362,7 @@ pub(crate) enum Change {
     Assign { id: RequestId, fields: Fields },
     Reopen { id: RequestId, fields: Fields },
     Snooze { id: RequestId, fields: Fields },
+    Cancel { id: RequestId, result_id: ReportId, reason: String },
     Worker { id: RequestId, worker: Worker },
     Step { id: RequestId, verb: StepVerb, step: StepChange },
     Report { id: RequestId, result: Report },
@@ -382,6 +383,7 @@ impl Change {
             Self::Assign { .. } => Some("assign"),
             Self::Reopen { .. } => Some("reopen"),
             Self::Snooze { .. } => Some("snooze"),
+            Self::Cancel { .. } => Some("cancel"),
             Self::Worker { .. } => Some("worker"),
             Self::Report { .. } => Some("report"),
             Self::Deliver { .. } => Some("deliver"),
@@ -491,6 +493,28 @@ impl Ledger {
                 let request = self.get_mut(&id)?;
                 fields.apply(request);
                 request.snoozed_until.clone_from(&request.follow_up);
+                id
+            }
+            Change::Cancel { id, result_id, reason } => {
+                let request = self.get_mut(&id)?;
+                request.status = Status::Done;
+                request.results.push(Report {
+                    id: result_id,
+                    summary: format!("Cancelled: {reason}"),
+                    summary_local: String::new(),
+                    evidence: String::new(),
+                    reported_at: at.clone(),
+                    delivered_at: String::new(),
+                    seen_at: String::new(),
+                    captures: BTreeMap::new(),
+                });
+                for result in &mut request.results {
+                    for receipt in [&mut result.delivered_at, &mut result.seen_at] {
+                        if receipt.is_empty() {
+                            receipt.clone_from(&at);
+                        }
+                    }
+                }
                 id
             }
             Change::Worker { id, worker } => {

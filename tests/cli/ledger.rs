@@ -281,3 +281,17 @@ fn the_ledger_is_private() {
     assert_eq!(mode(ledger.file()), 0o600);
     assert_eq!(mode(ledger.file().parent().unwrap().to_owned()), 0o700);
 }
+
+#[test]
+fn a_cancelled_request_needs_nobody_and_can_be_reopened() {
+    let home = Home::new();
+    succeed(&home.run(&["request", "add", "Try a thing"]));
+    succeed(&home.run(&["request", "report", "R-001", "--summary", "Half done", "--evidence", "log"]));
+    succeed(&home.run(&["request", "cancel", "R-001", "--reason", "Not needed"]));
+    assert_eq!(succeed(&home.run(&["digest"])), "Open requests: 0");
+    let shown = json(&home.run(&["request", "show", "R-001", "--json"]));
+    assert_eq!((&shown["status"], &shown["summary"]), (&"done".into(), &"Cancelled: Not needed".into()));
+    assert!(!home.run(&["request", "cancel", "R-001"]).status.success());
+    succeed(&home.run(&["request", "reopen", "R-001"]));
+    assert!(succeed(&home.run(&["request", "list"])).contains("R-001 [open]"));
+}

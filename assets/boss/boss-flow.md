@@ -62,6 +62,7 @@ Never close a pane that has no ledger link without asking: it is usually {{USER}
 | See one session | `omt board --session SESSION` |
 | Inspect one pane's work | `omt request lookup --session SESSION --pane FULL_UUID` |
 | Force delegation | `/spin request or ID`, or `$spin` in Codex. {{USER}} can name an agent for one request: `omt spin ID --agent NAME` |
+| Drop a request nobody needs | `omt request cancel ID --reason TEXT`, when {{USER}} says so. Stop its agent first if it still works |
 | Keep a request in this conversation | `/here request or ID` |
 | Deliver a result and clean up finished panes | `/done ID` |
 | Register an already running pane in the ledger | `/adopt session or pane name [ID]` |

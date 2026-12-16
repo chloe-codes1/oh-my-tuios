@@ -60,6 +60,8 @@ omt request seen R-001      # you acknowledged it
 
 These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen. `omt request reopen R-001` continues a finished request.
 
+`omt request cancel R-001 --reason "The feature was dropped"` closes a request that nobody needs any more. It does not stop an agent that still works on it.
+
 ## 5. Clean up
 
 `/done R-001` marks the result as seen, asks each finished agent to save what it learned, and closes its panes. Panes that are busy, waiting for input, focused, or tied to another open request stay open.

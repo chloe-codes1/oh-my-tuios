@@ -65,6 +65,12 @@ pub(crate) enum Action {
     },
     /// Open a request again
     Reopen { id: RequestId },
+    /// Close a request that nobody needs any more
+    Cancel {
+        id: RequestId,
+        #[arg(long, value_parser = nonempty, default_value = "No longer needed")]
+        reason: String,
+    },
     /// Hide a request until a time
     Snooze {
         id: RequestId,

@@ -50,6 +50,12 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
             let fields = Fields { status: Some(Status::Open), follow_up: Some(String::new()), ..Fields::default() };
             Change::Reopen { id, fields }
         }
+        Action::Cancel { id, reason } => {
+            if known(ledger, &id)?.status == Status::Done {
+                bail!("{id} is already done");
+            }
+            Change::Cancel { id, result_id: context.new_report.clone(), reason }
+        }
         Action::Snooze { id, follow_up } => {
             known(ledger, &id)?;
             if follow_up.is_empty() {
