@@ -145,7 +145,7 @@ impl Installer<'_> {
 
     fn integrations(&self) {
         for agent in &self.settings.agents {
-            let name = agent.integration();
+            let name = agent.harness();
             if find("tuios").is_none() || !agent.is_installed() {
                 println!("  skip the {name} integration: tuios or {} is not installed yet", agent.program());
                 continue;

@@ -30,6 +30,26 @@ impl Agent {
         }
     }
 
+    /// The name tuios uses for this agent.
+    pub(crate) fn harness(self) -> &'static str {
+        match self {
+            Self::Claude => "claude-code",
+            other => other.program(),
+        }
+    }
+
+    /// The names its process can have. Some agents are scripts that another program runs.
+    pub(crate) fn processes(self) -> &'static [&'static str] {
+        match self {
+            Self::Claude => &["claude"],
+            Self::Codex => &["codex"],
+            Self::Opencode => &["opencode", "node", "bun"],
+            Self::Cursor => &["cursor-agent", "node"],
+            Self::Copilot => &["copilot", "node"],
+            Self::Pi => &["pi", "node", "bun"],
+        }
+    }
+
     fn command(self) -> &'static str {
         match self {
             Self::Codex => "codex --approve-for-me",

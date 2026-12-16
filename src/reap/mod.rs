@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use clap::Args;
+use clap::{Args, ValueEnum};
 use jiff::ZonedDateTime;
 use rustix::process::{Pid, test_kill_process};
 use serde::Serialize;
@@ -345,13 +345,12 @@ fn is_alive(pid: i32) -> bool {
 }
 
 fn runs_in(agent: &Agent, window: &Window) -> bool {
-    let program = match agent.harness_id.as_str() {
-        "codex" => "codex",
-        "claude-code" => "claude",
-        _ => return false,
+    let Some(known) = config::Agent::value_variants().iter().find(|known| known.harness() == agent.harness_id) else {
+        return false;
     };
     let foreground = if window.foreground_cmd.is_empty() { &agent.foreground } else { &window.foreground_cmd };
-    Path::new(foreground).file_name().is_some_and(|name| name == program) && is_alive(window.pid)
+    Path::new(foreground).file_name().is_some_and(|name| known.processes().iter().any(|process| name == *process))
+        && is_alive(window.pid)
 }
 
 fn window(tuios: &dyn Tuios, place: &Place) -> Result<Option<Window>> {

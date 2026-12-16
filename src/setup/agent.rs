@@ -63,14 +63,6 @@ impl Agent {
         config::home().join(if self == Self::Claude { ".claude/skills" } else { ".agents/skills" })
     }
 
-    /// The name tuios uses for its hooks.
-    pub(super) fn integration(self) -> &'static str {
-        match self {
-            Self::Claude => "claude-code",
-            other => other.program(),
-        }
-    }
-
     pub(super) fn package(self) -> Package {
         match self {
             Self::Claude => Package::Cask("claude-code"),

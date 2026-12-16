@@ -240,3 +240,24 @@ fn a_busy_agent_is_not_at_rest() {
         assert_eq!(rule.at_rest(&agent(field, value)), None, "{field}");
     }
 }
+
+/// Some agents are scripts, so tuios names the program that runs them.
+#[test]
+fn every_supported_agent_can_be_closed_but_not_a_shell_it_left_behind() {
+    for (harness, program, status) in [
+        ("claude-code", "claude", Status::Closed),
+        ("opencode", "opencode", Status::Closed),
+        ("copilot", "copilot", Status::Closed),
+        ("pi", "node", Status::Closed),
+        ("cursor-agent", "node", Status::Closed),
+        ("cursor-agent", "zsh", Status::AgentExited),
+        ("codex", "node", Status::AgentExited),
+        ("unknown", "unknown", Status::AgentExited),
+    ] {
+        let mut floor = Floor::new();
+        let pane = floor.pane("pane", 48, &json!({"foreground_cmd": program}));
+        floor.tuios.agents[0]["harness_id"] = json!(harness);
+        floor.request(&pane, Progress::Saved);
+        assert_eq!(floor.reap(true, &[])["pane"], status, "{harness} as {program}");
+    }
+}
