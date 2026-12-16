@@ -7,6 +7,9 @@ entry() {
   local file=omt-$1.tar.gz
   printf '      url "%s"\n      sha256 "%s"\n' "$base/$file" "$(shasum -a 256 "$folder/$file" | cut -d' ' -f1)"
 }
+for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-gnu}; do
+  [ -s "$folder/omt-$target.tar.gz" ] || { echo "omt-$target.tar.gz is missing" >&2; exit 1; }
+done
 cat <<RUBY
 class Omt < Formula
   desc "Ready-made tuios setup for agent-native engineering"

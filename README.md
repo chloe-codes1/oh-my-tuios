@@ -24,7 +24,7 @@ omt setup --dry-run   # see what it would do
 omt setup
 ```
 
-With Rust instead of Homebrew: `cargo install --git https://github.com/chloe-codes1/oh-my-tuios`.
+With Rust instead of Homebrew: `cargo install --locked --git https://github.com/chloe-codes1/oh-my-tuios`.
 
 It asks which agents you use, installs what is missing (tuios, a font with icons, your agents), adds the settings, and lists the steps only you can do, such as logging in. If it stops halfway, run it again.
 
