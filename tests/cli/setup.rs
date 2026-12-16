@@ -591,3 +591,30 @@ fn setup_remembers_whether_you_wanted_the_schedule() {
         assert_eq!(mac.path("Library/LaunchAgents/oh-my-tuios.digest.plist").exists(), jobs, "{answer}");
     }
 }
+
+#[test]
+fn a_hook_you_added_next_to_ours_survives_uninstall() {
+    let mac = Mac::new();
+    mac.ok(&["install", "guards"]);
+    let mut settings: Value = serde_json::from_str(&mac.read(".claude/settings.json")).unwrap();
+    let own = json!({"type": "command", "command": "echo mine"});
+    settings["hooks"]["PreToolUse"][0]["hooks"].as_array_mut().unwrap().push(own.clone());
+    mac.write(".claude/settings.json", &settings.to_string());
+    mac.ok(&["install"]);
+    mac.ok(&["uninstall"]);
+    let settings: Value = serde_json::from_str(&mac.read(".claude/settings.json")).unwrap();
+    assert_eq!(settings, json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [own]}]}}));
+}
+
+#[test]
+fn the_shell_module_works_in_a_home_folder_with_special_characters() {
+    if !Path::new("/bin/zsh").exists() {
+        return;
+    }
+    let mac = Mac::new();
+    let home = mac.path("cash$box it's");
+    fs::create_dir(&home).unwrap();
+    succeed(&mac.home.omt().env("HOME", &home).args(["install", "shell"]).output().unwrap());
+    let mut shell = mac.home.command("/bin/zsh");
+    succeed(&shell.env("HOME", &home).args(["-fc", "source ~/.zshrc && whence -f tuios"]).output().unwrap());
+}

@@ -1,8 +1,8 @@
 use std::{
     env,
-    fs::{File, OpenOptions},
+    fs::{File, OpenOptions, Permissions},
     io::{ErrorKind, Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 
@@ -65,6 +65,9 @@ impl Store {
             .open(&self.path)
             .with_context(|| format!("opening {}", self.path.display()))?;
         file.lock()?;
+        if file.metadata()?.permissions().mode() & 0o077 != 0 {
+            file.set_permissions(Permissions::from_mode(0o600))?;
+        }
         let (mut ledger, complete) = replay(&mut file)?;
         let Some(change) = decide(&ledger)? else { return Ok((ledger, None)) };
         let event = Event { change: change.clone(), at: time::stamp(now) };

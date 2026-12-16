@@ -10,7 +10,7 @@ use clap::ValueEnum;
 
 use crate::{
     config::{self, Agent},
-    tuios::{self, Cli, Tuios},
+    tuios,
 };
 
 pub(super) enum Package {
@@ -106,7 +106,7 @@ impl Agent {
     }
 }
 
-const TIMEOUT: Duration = Duration::from_secs(120);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(120);
 
 pub(super) fn run(program: &str, args: &[&str]) -> Result<String> {
     let mut command = Command::new(program);
@@ -114,8 +114,9 @@ pub(super) fn run(program: &str, args: &[&str]) -> Result<String> {
     tuios::output(command, Some(TIMEOUT))
 }
 
-pub(super) fn run_tuios(args: &[&str]) -> Result<String> {
-    Cli::with_timeout(TIMEOUT).run(args)
+/// The path as one word for a shell.
+pub(super) fn quoted(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
 }
 
 pub(super) fn find(program: &str) -> Option<PathBuf> {

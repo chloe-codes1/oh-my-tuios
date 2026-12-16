@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, fs, path::PathBuf, thread};
+use std::{collections::BTreeSet, fs, os::unix::fs::PermissionsExt, path::PathBuf, thread};
 
 use serde_json::{Value, json as value};
 use uuid::Uuid;
@@ -294,4 +294,14 @@ fn a_cancelled_request_needs_nobody_and_can_be_reopened() {
     assert!(!home.run(&["request", "cancel", "R-001"]).status.success());
     succeed(&home.run(&["request", "reopen", "R-001"]));
     assert!(succeed(&home.run(&["request", "list"])).contains("R-001 [open]"));
+}
+
+#[test]
+fn a_ledger_that_others_could_read_is_made_private() {
+    let ledger = Ledger::new();
+    fs::create_dir_all(ledger.file().parent().unwrap()).unwrap();
+    fs::write(ledger.file(), "").unwrap();
+    fs::set_permissions(ledger.file(), fs::Permissions::from_mode(0o644)).unwrap();
+    succeed(&ledger.home.run(&["request", "add", "Ask"]));
+    assert_eq!(fs::metadata(ledger.file()).unwrap().permissions().mode() & 0o777, 0o600);
 }

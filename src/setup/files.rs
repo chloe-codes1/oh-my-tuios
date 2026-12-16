@@ -99,6 +99,13 @@ impl Files {
         !path.is_symlink() && fs::read(path).is_ok_and(|data| hash(&data) == *recorded)
     }
 
+    pub(super) fn delete(&self, path: &Path) -> Result<()> {
+        if self.dry_run || !path.is_file() {
+            return Ok(());
+        }
+        fs::remove_file(path).with_context(|| format!("removing {}", path.display()))
+    }
+
     pub(super) fn keep(&mut self, path: &Path) {
         self.touched.insert(path.to_owned());
     }
@@ -214,7 +221,7 @@ impl Files {
         let Some(rest) = without_block(&fs::read_to_string(path)?) else { return Ok(()) };
         self.say("remove the marked block from", path.display());
         if created && rest.trim().is_empty() {
-            return if self.dry_run { Ok(()) } else { Ok(fs::remove_file(path)?) };
+            return self.delete(path);
         }
         self.edit(path, &rest)
     }

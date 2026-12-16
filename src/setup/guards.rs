@@ -4,7 +4,10 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{agent::omt, files::Files};
+use super::{
+    agent::{omt, quoted},
+    files::Files,
+};
 use crate::config::{self, Agent};
 
 const ASK: [&str; 8] = [
@@ -53,7 +56,7 @@ pub(super) fn install(files: &mut Files, agents: &[Agent]) -> Result<()> {
     }
     let created = earlier.map_or_else(|| !path().exists(), |earlier| earlier.created);
     let hook = agents.contains(&Agent::Codex).then(omt).transpose()?;
-    let hook = hook.map(|omt| format!("\"{}\" hook codex-guard", omt.display()));
+    let hook = hook.map(|omt| format!("{} hook codex-guard", quoted(&omt)));
     let guarded = Guarded::add_to(&mut settings, hook, created).context("unexpected Claude Code settings")?;
     if settings == current {
         return Ok(());
@@ -70,9 +73,7 @@ pub(super) fn uninstall(files: &mut Files) -> Result<()> {
     guarded.remove_from(&mut settings);
     files.say("remove the questions before publishing from", path().display());
     if guarded.created && settings.as_object().is_some_and(Map::is_empty) {
-        if !files.dry_run && path().is_file() {
-            fs::remove_file(path())?;
-        }
+        files.delete(&path())?;
     } else {
         files.edit(&path(), &pretty(&settings)?)?;
     }
@@ -101,7 +102,12 @@ impl Guarded {
             asked.retain(|rule| !self.ask.iter().any(|added| rule == added));
         }
         if let (Some(hook), Some(entries)) = (&self.hook, settings["hooks"]["PreToolUse"].as_array_mut()) {
-            entries.retain(|entry| entry["hooks"][0]["command"] != **hook);
+            entries.retain_mut(|entry| {
+                let Some(hooks) = entry["hooks"].as_array_mut() else { return true };
+                let before = hooks.len();
+                hooks.retain(|known| known["command"] != **hook);
+                hooks.len() == before || !hooks.is_empty()
+            });
         }
         prune(settings, "permissions", "ask");
         prune(settings, "hooks", "PreToolUse");

@@ -179,9 +179,7 @@ impl UninstallOptions {
         schedule::uninstall(&mut files);
         guards::uninstall(&mut files)?;
         files.remove_all()?;
-        if !self.dry_run {
-            std::fs::remove_file(Files::manifest_path())?;
-        }
+        files.delete(&Files::manifest_path())?;
         println!(
             "Kept: your settings ({}), your ledger (~/.local/state/boss), installed programs and plugins, and the \
              tuios agent integration (tuios integration uninstall removes it).",

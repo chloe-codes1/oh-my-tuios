@@ -3,11 +3,14 @@ use std::{collections::BTreeSet, env, fs, path::PathBuf};
 use anyhow::Result;
 
 use super::{
-    agent::{find, omt, run, run_tuios},
+    agent::{TIMEOUT, find, omt, quoted, run},
     files::{Existing, Files, Marks, Place, without_block},
     guards, plugins,
 };
-use crate::config::{self, Agent, Module, Settings};
+use crate::{
+    config::{self, Agent, Module, Settings},
+    tuios::{Cli, Tuios},
+};
 
 type Skill = (&'static str, &'static str);
 
@@ -62,8 +65,8 @@ impl Installer<'_> {
             Module::Shell => {
                 let script = config::folder().join("oh-my-tuios.zsh");
                 self.files.write(&script, include_bytes!("../../assets/shell/oh-my-tuios.zsh"), Existing::Replace)?;
-                let script = script.display();
-                let line = format!("[ -f \"{script}\" ] && source \"{script}\"");
+                let script = quoted(&script);
+                let line = format!("[ -f {script} ] && source {script}");
                 self.files.block(&config::home().join(".zshrc"), &line, Marks::Shell, Place::Bottom)
             }
             Module::Agents => {
@@ -183,7 +186,7 @@ impl Installer<'_> {
             }
             self.files.say("run", format!("tuios integration install {name}"));
             if !self.files.dry_run
-                && let Err(error) = run_tuios(&["integration", "install", name])
+                && let Err(error) = Cli::with_timeout(TIMEOUT).run(&["integration", "install", name])
             {
                 eprintln!("  warning: {error:#}");
             }
