@@ -21,7 +21,7 @@ In Claude Code, type:
 /spin List the five largest files in ~/Downloads. Do not delete anything.
 ```
 
-In Codex, type `$spin` instead of `/spin`. The boss registers the request as `R-001` and starts a task boss in the `requests` session.
+In Codex, type `$spin` instead of `/spin`. In another agent, write `Use the spin skill:` and then the task. The boss registers the request as `R-001` and starts a task boss in the `requests` session.
 
 ## 3. Watch, or do something else
 

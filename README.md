@@ -26,7 +26,13 @@ omt setup
 
 With Rust instead of Homebrew: `cargo install --git https://github.com/chloe-codes1/oh-my-tuios`.
 
-It installs what is missing (tuios, a font with icons, Claude Code, Codex), adds the settings, and lists the steps only you can do, such as logging in. If it stops halfway, run it again.
+It asks which agents you use, installs what is missing (tuios, a font with icons, your agents), adds the settings, and lists the steps only you can do, such as logging in. If it stops halfway, run it again.
+
+Or let an agent you already have do it. Paste this into it:
+
+```
+Set up oh-my-tuios for me. Follow https://raw.githubusercontent.com/chloe-codes1/oh-my-tuios/main/docs/install-with-an-agent.md
+```
 
 Then open a new terminal:
 
@@ -37,6 +43,25 @@ tuios attach boss
 
 New here? Follow the [five-minute tutorial](docs/tutorial.md).
 
+## Use the agents you like
+
+| Agent | Name for `--agents` | Boss and workers | `plugins` | `guards` |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | yes | yes | yes |
+| Codex | `codex` | yes | yes | |
+| OpenCode | `opencode` | yes | | |
+| Cursor CLI | `cursor` | yes | | |
+| GitHub Copilot CLI | `copilot` | yes | | |
+| Pi | `pi` | yes | | |
+
+```sh
+omt install --agents opencode,codex          # the first one runs the boss
+omt install --agent-command 'claude --model sonnet'   # what does the work
+omt spin R-001 --agent cursor                # another agent, for one request
+```
+
+Claude Code and Codex are the ones used every day here. The others follow their documentation and need more testing: [tell us](CONTRIBUTING.md) what breaks. `--agent-command` takes any other program too. See [Configuration](docs/configuration.md#agents).
+
 ## What you get
 
 | Module | What it adds |
@@ -44,7 +69,7 @@ New here? Follow the [five-minute tutorial](docs/tutorial.md).
 | `look` | A dark theme, a main pane with helpers beside it, a sidebar of sessions and agents |
 | `keys` | tmux keys on `ctrl+a`, vim movement, a popup of the boss. See the [cheatsheet](docs/cheatsheet.md) |
 | `shell` | PATH setup, and a fix for flicker when tuios starts inside Warp |
-| `agents` | tuios hooks for Claude Code and Codex, and the skills `capture`, `handoff`, `review-change` and `tuios-doctor` |
+| `agents` | tuios hooks for your agents, and the skills `capture`, `handoff`, `review-change` and `tuios-doctor` |
 | `boss` | A request ledger, delegation, a live board, a morning digest, and the skills `spin`, `here`, `done` and `adopt` |
 
 Take only what you want: `omt install look keys`. Three more modules are added only when you ask:
@@ -52,7 +77,7 @@ Take only what you want: `omt install look keys`. Three more modules are added o
 | Module | What it adds |
 | --- | --- |
 | `plugins` | [pstack](https://github.com/cursor/plugins/tree/main/pstack), [ponytail](https://github.com/DietrichGebert/ponytail), [superpowers](https://github.com/obra/superpowers) and Codex review |
-| `rules` | Short working rules for Claude Code and Codex |
+| `rules` | Short working rules for your agents |
 | `guards` | Claude Code asks before it pushes or posts, and starts Codex only with `--approve-for-me` |
 
 ## The boss
@@ -79,7 +104,7 @@ The same parts make a small [software factory](docs/factory.md): agree, plan, bu
 ## It stays out of your files
 
 - tuios settings go in `config.d`, and your own `config.toml` wins over them.
-- `~/.zshrc`, `CLAUDE.md` and `AGENTS.md` get one marked block each. Skills you already have are kept.
+- `~/.zshrc` and the instructions of your agents (`CLAUDE.md`, `AGENTS.md`) get one marked block each. Skills you already have are kept.
 - `omt uninstall` takes it all out and restores what was there.
 
 ## Commands
@@ -98,6 +123,7 @@ The same parts make a small [software factory](docs/factory.md): agree, plan, bu
 
 ## Documentation
 
+- [Install with an agent](docs/install-with-an-agent.md)
 - [Tutorial](docs/tutorial.md) and [cheatsheet](docs/cheatsheet.md)
 - [Boss workflow](docs/workflow.md): one request from start to finish
 - [Software factory](docs/factory.md): how a code change goes from request to proof

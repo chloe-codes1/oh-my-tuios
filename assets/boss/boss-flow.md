@@ -46,7 +46,7 @@ Close a pane only when every check below passes. When one fails, keep the pane a
 2. Every request the pane owns or works for is done, and its latest result is delivered. The ledger keeps the result after the pane closes.
 3. {{USER}} typed nothing into the pane after its last delivered result. A pane they kept using after the request ended is their own conversation, not a finished task: offer to move it to its own session instead.
 4. The agent is not working and is not waiting on a prompt with unsaved work. A needs_input pane on a finished request may close.
-5. Record the agent session ID before closing (tuios list-agents shows agent_session_id), so the conversation can be resumed with `claude --resume ID` or `codex resume ID`.
+5. Record the agent session ID before closing (tuios list-agents shows agent_session_id), so the conversation can be resumed, for example with `claude --resume ID` or `codex resume ID`.
 
 Never close a pane that has no ledger link without asking: it is usually {{USER}}'s manual work. When a Claude session takes over from a Codex pane, close the Codex pane only after the new pane has reported its first summary correctly.
 
@@ -61,7 +61,7 @@ Never close a pane that has no ledger link without asking: it is usually {{USER}
 | Inspect a result after its pane closes | Select the request and press `d` for the outcome. Press `e` to expand the original request, evidence and history. Press `q` to return. |
 | See one session | `omt board --session SESSION` |
 | Inspect one pane's work | `omt request lookup --session SESSION --pane FULL_UUID` |
-| Force delegation | `/spin request or ID` in the Claude boss |
+| Force delegation | `/spin request or ID`, or `$spin` in Codex. {{USER}} can name an agent for one request: `omt spin ID --agent NAME` |
 | Keep a request in this conversation | `/here request or ID` |
 | Deliver a result and clean up finished panes | `/done ID` |
 | Register an already running pane in the ledger | `/adopt session or pane name [ID]` |

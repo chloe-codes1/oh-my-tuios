@@ -6,12 +6,30 @@ Settings are in `~/.config/oh-my-tuios/config.json`. `omt install` writes the fl
 | --- | --- | --- | --- |
 | `user_name` | `--user` | `the user` | What agents call you |
 | `language` | `--language` | `English` | The language the boss uses with you. Ledger records stay in English |
-| `agents` | `--agents` | the ones you have installed | `claude`, `codex` or both. `omt boss` starts the first one |
-| `agent_command` | `--agent-command` | `codex --approve-for-me`, or `claude` without Codex | What `omt spin` starts |
+| `agents` | `--agents` | the ones you have installed | Any of `claude`, `codex`, `opencode`, `cursor`, `copilot`, `pi`. `omt boss` starts the first one |
+| `agent_command` | `--agent-command` | `codex --approve-for-me`, or your first agent without Codex | What `omt spin` starts. Any command. `omt spin --agent NAME` changes it for one request |
 | `workspace` | `--workspace` | `~` | Where new sessions open |
 | `timezone` | `--timezone` | the system's | Used for deadlines and the digest |
 | `digest_hour` | `--digest-hour` | `9` | The hour of the morning digest, 0 to 23 |
 | `modules` | module names | `look`, `keys`, `shell`, `agents`, `boss` | What `omt install` keeps up to date |
+
+## Agents
+
+| Agent | Instructions | Skills |
+| --- | --- | --- |
+| `claude` | `~/.claude/CLAUDE.md` | `~/.claude/skills/` |
+| `codex` | `~/.codex/AGENTS.md` | `~/.agents/skills/` |
+| `opencode` | `~/.config/opencode/AGENTS.md`, or `~/.claude/CLAUDE.md` | `~/.agents/skills/` |
+| `copilot` | `~/.copilot/copilot-instructions.md` | `~/.agents/skills/` |
+| `pi` | `~/.pi/agent/AGENTS.md` | `~/.agents/skills/` |
+| `cursor` | none | `~/.agents/skills/` |
+
+- OpenCode reads `CLAUDE.md` only while it has no `AGENTS.md` of its own. `omt` does not create one that would hide your `CLAUDE.md`.
+- Cursor has no file for instructions that apply everywhere. The boss and its workers get theirs in the first prompt. After a long conversation, tell the boss to read `~/.config/oh-my-tuios/boss-flow.md` again.
+- `omt doctor` cannot check the login of OpenCode, Copilot and Pi.
+- Agents ask for approval as they always do. Only Codex starts with `--approve-for-me`. To change that, set `--agent-command`.
+
+Any other agent can do the work through `--agent-command`. Run `tuios integration install NAME` for it, so that tuios sees when it rests. `tuios integration status` lists the names.
 
 ## Change the look or the keys
 
@@ -23,8 +41,8 @@ Put your own value in tuios's `config.toml`. It wins over the files from oh-my-t
 | --- | --- |
 | `~/.config/oh-my-tuios/` | Settings, rendered rules, the shell script and the install manifest |
 | `~/Library/Application Support/tuios/config.d/` | tuios settings (`~/.config/tuios/config.d/` on Linux) |
-| `~/.claude/skills/`, `~/.agents/skills/` | Skills for Claude Code and Codex |
-| `~/.zshrc`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.codex/config.toml` | One marked block each. The Codex setting is skipped if you have set it yourself |
+| `~/.claude/skills/`, `~/.agents/skills/` | Skills for your agents |
+| `~/.zshrc`, the [instructions](#agents) of each agent, `~/.codex/config.toml` | One marked block each. The Codex setting is skipped if you have set it yourself |
 | `~/.local/state/boss/requests.jsonl` | The ledger |
 | `~/.claude/settings.json` | With `guards`: permission rules and one hook |
 | `~/.config/oh-my-tuios/keep` | Pane names or IDs that `omt reap` must never close, one per line |
