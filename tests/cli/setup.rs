@@ -618,3 +618,13 @@ fn the_shell_module_works_in_a_home_folder_with_special_characters() {
     let mut shell = mac.home.command("/bin/zsh");
     succeed(&shell.env("HOME", &home).args(["-fc", "source ~/.zshrc && whence -f tuios"]).output().unwrap());
 }
+
+#[test]
+fn doctor_does_not_call_the_boss_missing_when_tuios_cannot_answer() {
+    let mac = Mac::new();
+    mac.ok(&["install", "boss"]);
+    mac.home.tool("tuios", "echo 'no daemon' >&2; exit 1");
+    let report = mac.ok(&["doctor"]);
+    assert!(report.contains("warn  Could not check the boss pane"), "{report}");
+    assert!(!report.contains("No boss pane"), "{report}");
+}

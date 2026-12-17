@@ -85,15 +85,19 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
 
 fn boss(agent: Agent) {
     let (session, name) = config::boss();
-    let windows = tuios::windows(&Cli::with_timeout(Duration::from_secs(30)), &session).unwrap_or_default();
-    let boss = windows.iter().find(|window| window.custom_name == name);
-    suggest(boss.is_some(), "The boss pane exists", "No boss pane. Run omt boss");
-    if let Some(boss) = boss {
-        suggest(
-            boss.has_agent(),
-            "An agent runs in the boss pane",
-            &format!("No agent runs in the boss pane. Start {} there", agent.program()),
-        );
+    match tuios::windows(&Cli::with_timeout(Duration::from_secs(30)), &session) {
+        Err(error) => println!("warn  Could not check the boss pane: {error}. If tuios is not running, run omt boss"),
+        Ok(windows) => {
+            let boss = windows.iter().find(|window| window.custom_name == name);
+            suggest(boss.is_some(), "The boss pane exists", "No boss pane. Run omt boss");
+            if let Some(boss) = boss {
+                suggest(
+                    boss.has_agent(),
+                    "An agent runs in the boss pane",
+                    &format!("No agent runs in the boss pane. Start {} there", agent.program()),
+                );
+            }
+        }
     }
     if cfg!(target_os = "macos") {
         suggest(
