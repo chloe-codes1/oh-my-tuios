@@ -315,7 +315,7 @@ fn a_ledger_that_others_could_read_is_made_private() {
 
 #[test]
 fn a_file_that_is_not_a_ledger_is_left_alone() {
-    for text in ["text\n", "text", "{\"theme\":\"dark\"}", "{draft}"] {
+    for text in ["text\n", "text", "{\"theme\":\"dark\"}", "{draft}", "{\"action\":\"resize\",\"width\":800}"] {
         let ledger = Ledger::new();
         let notes = ledger.home.path.join("notes");
         fs::write(&notes, text).unwrap();

@@ -95,7 +95,10 @@ fn replay(file: &mut File) -> Result<(Ledger, u64)> {
     for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
         let context = || format!("invalid ledger record at line {}", index + 1);
         if !line.ends_with(b"\n") {
-            if !line.starts_with(START) && !START.starts_with(line) {
+            let whole = serde_json::from_slice::<serde::de::IgnoredAny>(line).is_ok();
+            if !(line.starts_with(START) || START.starts_with(line))
+                || whole && serde_json::from_slice::<Event>(line).is_err()
+            {
                 bail!(context());
             }
             break;
