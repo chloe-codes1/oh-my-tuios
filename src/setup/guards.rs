@@ -110,6 +110,9 @@ impl Guarded {
         }
         if let (Some(hook), Some(entries)) = (&self.hook, settings["hooks"]["PreToolUse"].as_array_mut()) {
             entries.retain_mut(|entry| {
+                if entry["matcher"] != "Bash" {
+                    return true;
+                }
                 let Some(hooks) = entry["hooks"].as_array_mut() else { return true };
                 let before = hooks.len();
                 hooks.retain(|known| known["command"] != **hook);
@@ -202,8 +205,11 @@ mod tests {
     fn the_same_hook_for_another_tool_does_not_count() {
         let hook = "omt hook codex-guard";
         let mut settings = json!({"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [{"command": hook}]}]}});
-        Guarded::add_to(&mut settings, Some(hook.to_owned()), false).unwrap();
+        let before = settings.clone();
+        let added = Guarded::add_to(&mut settings, Some(hook.to_owned()), false).unwrap();
         assert_eq!(settings["hooks"]["PreToolUse"][1]["matcher"], "Bash");
+        added.remove_from(&mut settings);
+        assert_eq!(settings, before);
     }
 
     #[test]
