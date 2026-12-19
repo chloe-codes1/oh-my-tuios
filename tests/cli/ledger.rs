@@ -308,12 +308,14 @@ fn a_ledger_that_others_could_read_is_made_private() {
 
 #[test]
 fn a_file_that_is_not_a_ledger_is_left_alone() {
-    let ledger = Ledger::new();
-    let notes = ledger.home.path.join("notes");
-    fs::write(&notes, "text\n").unwrap();
-    fs::set_permissions(&notes, fs::Permissions::from_mode(0o644)).unwrap();
-    let output = ledger.home.omt().args(["request", "add", "Ask"]).env("BOSS_LEDGER", &notes).output().unwrap();
-    assert!(!output.status.success());
-    assert_eq!(fs::metadata(&notes).unwrap().permissions().mode() & 0o777, 0o644);
-    assert_eq!(fs::read_to_string(&notes).unwrap(), "text\n");
+    for text in ["text\n", "text"] {
+        let ledger = Ledger::new();
+        let notes = ledger.home.path.join("notes");
+        fs::write(&notes, text).unwrap();
+        fs::set_permissions(&notes, fs::Permissions::from_mode(0o644)).unwrap();
+        let output = ledger.home.omt().args(["request", "add", "Ask"]).env("BOSS_LEDGER", &notes).output().unwrap();
+        assert!(!output.status.success());
+        assert_eq!(fs::metadata(&notes).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(fs::read_to_string(&notes).unwrap(), text);
+    }
 }

@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use jiff::ZonedDateTime;
 
 use super::model::{Change, Event, Ledger};
@@ -82,17 +82,20 @@ impl Store {
 }
 
 /// Returns the state and the length of the complete lines. A last line without a newline is an
-/// interrupted write, so it does not count. Any other damage is an error.
+/// interrupted write of a record, so it does not count. Any other damage is an error.
 fn replay(file: &mut File) -> Result<(Ledger, u64)> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     let mut ledger = Ledger::default();
     let mut complete = 0;
     for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
+        let context = || format!("invalid ledger record at line {}", index + 1);
         if !line.ends_with(b"\n") {
+            if !line.starts_with(b"{") {
+                bail!(context());
+            }
             break;
         }
-        let context = || format!("invalid ledger record at line {}", index + 1);
         let event: Event = serde_json::from_slice(line).with_context(context)?;
         ledger.apply(event).with_context(context)?;
         complete += line.len();

@@ -92,7 +92,8 @@ impl Guarded {
         asked.extend(ask.iter().cloned().map(Value::String));
         let entries = list(settings, "hooks", "PreToolUse")?;
         let known = |command: &String| {
-            let mut hooks = entries.iter().filter_map(|entry| entry["hooks"].as_array()).flatten();
+            let bash = entries.iter().filter(|entry| entry["matcher"] == "Bash");
+            let mut hooks = bash.filter_map(|entry| entry["hooks"].as_array()).flatten();
             hooks.any(|hook| hook["command"] == **command)
         };
         let hook = hook.filter(|command| !known(command));
@@ -190,10 +191,19 @@ mod tests {
     #[test]
     fn a_hook_that_was_there_before_stays() {
         let hook = "omt hook codex-guard";
-        let before = json!({"hooks": {"PreToolUse": [{"hooks": [{"command": "mine"}, {"command": hook}]}]}});
+        let before =
+            json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "mine"}, {"command": hook}]}]}});
         let mut settings = before.clone();
         Guarded::add_to(&mut settings, Some(hook.to_owned()), false).unwrap().remove_from(&mut settings);
         assert_eq!(settings, before);
+    }
+
+    #[test]
+    fn the_same_hook_for_another_tool_does_not_count() {
+        let hook = "omt hook codex-guard";
+        let mut settings = json!({"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [{"command": hook}]}]}});
+        Guarded::add_to(&mut settings, Some(hook.to_owned()), false).unwrap();
+        assert_eq!(settings["hooks"]["PreToolUse"][1]["matcher"], "Bash");
     }
 
     #[test]

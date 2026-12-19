@@ -3,13 +3,16 @@
 set -euo pipefail
 version=$1 folder=$2
 base=https://github.com/chloe-codes1/oh-my-tuios/releases/download/v$version
-entry() {
-  local file=omt-$1.tar.gz
-  printf '      url "%s"\n      sha256 "%s"\n' "$base/$file" "$(shasum -a 256 "$folder/$file" | cut -d' ' -f1)"
-}
 for target in {aarch64,x86_64}-{apple-darwin,unknown-linux-gnu}; do
-  shasum -a 256 "$folder/omt-$target.tar.gz" >/dev/null
+  file=$folder/omt-$target.tar.gz
+  [ -s "$file" ] || { echo "$file is missing or empty" >&2; exit 1; }
+  sum=$(shasum -a 256 "$file")
+  printf -v "sum_${target//-/_}" %s "${sum%% *}"
 done
+entry() {
+  local name=sum_${1//-/_}
+  printf '      url "%s"\n      sha256 "%s"\n' "$base/omt-$1.tar.gz" "${!name}"
+}
 cat <<RUBY
 class Omt < Formula
   desc "Ready-made tuios setup for agent-native engineering"
