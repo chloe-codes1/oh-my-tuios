@@ -218,10 +218,17 @@ fn an_interrupted_write_is_dropped_and_other_damage_is_an_error() {
     ledger.ok(&["update", &id, "--due", "2028-02-29"]);
     assert!(ledger.bytes().starts_with(&complete));
     assert_eq!(ledger.show(&id)["due"], "2028-02-29");
+    let complete = ledger.bytes();
+    ledger.ok(&["add", "Lost its newline"]);
+    let written = ledger.bytes();
+    fs::write(ledger.file(), &written[..written.len() - 1]).unwrap();
+    ledger.ok(&["add", "After it"]);
+    assert!(ledger.bytes().starts_with(&complete));
+    assert_eq!(json(&ledger.ask(&["list", "--json"])).as_array().unwrap().len(), 2);
     fs::write(ledger.file(), [&ledger.bytes()[..], b"broken\n"].concat()).unwrap();
     ledger.refused(&["add", "Refuse to write after damage"]);
     let error = String::from_utf8(ledger.ask(&["list"]).stderr).unwrap();
-    assert!(error.contains("line 3"), "{error}");
+    assert!(error.contains("line 4"), "{error}");
 }
 
 #[test]
@@ -308,7 +315,7 @@ fn a_ledger_that_others_could_read_is_made_private() {
 
 #[test]
 fn a_file_that_is_not_a_ledger_is_left_alone() {
-    for text in ["text\n", "text", "{\"theme\":\"dark\"}"] {
+    for text in ["text\n", "text", "{\"theme\":\"dark\"}", "{draft}"] {
         let ledger = Ledger::new();
         let notes = ledger.home.path.join("notes");
         fs::write(&notes, text).unwrap();

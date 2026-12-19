@@ -81,8 +81,12 @@ impl Store {
     }
 }
 
-/// Returns the state and the length of the complete lines. A last line without a newline is an
-/// interrupted write of a record, so it does not count. Any other damage is an error.
+/// Every record starts with this, so a last line without a newline that matches it is an
+/// interrupted write. Anything else is not ours.
+const START: &[u8] = br#"{"action":""#;
+
+/// Returns the state and the length of the complete lines. An interrupted write does not count.
+/// Any other damage is an error.
 fn replay(file: &mut File) -> Result<(Ledger, u64)> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
@@ -91,7 +95,7 @@ fn replay(file: &mut File) -> Result<(Ledger, u64)> {
     for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
         let context = || format!("invalid ledger record at line {}", index + 1);
         if !line.ends_with(b"\n") {
-            if !line.starts_with(b"{") || serde_json::from_slice::<serde::de::IgnoredAny>(line).is_ok() {
+            if !line.starts_with(START) && !START.starts_with(line) {
                 bail!(context());
             }
             break;
