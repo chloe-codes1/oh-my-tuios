@@ -45,6 +45,7 @@ impl Mac {
     }
 
     /// Answers questions in a real terminal.
+    #[cfg(target_os = "macos")]
     fn type_into(&self, command: &str, answers: &[&str]) -> String {
         let script = r#"
             set timeout 20
