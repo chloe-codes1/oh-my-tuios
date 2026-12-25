@@ -31,7 +31,11 @@ omt install look keys shell agents boss \
   --dry-run
 ```
 
-Add optional modules to the list of names, and `--schedule` for the digest. `omt install --help` lists every option.
+Add optional modules to the list of names, and `--schedule` for the digest. To list every option:
+
+```sh
+omt install --help
+```
 
 ## Check
 

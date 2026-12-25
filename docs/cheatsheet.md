@@ -34,4 +34,8 @@ Press `ctrl+a`, let go, then press the key.
 | `<` | Show or hide the sidebar |
 | `r` | Reload the settings |
 
-Change a key in your own `config.toml`. `tuios keybinds explain KEY` says what a key does.
+Change a key in your own `config.toml`. To see what a key does:
+
+```sh
+tuios keybinds explain KEY
+```

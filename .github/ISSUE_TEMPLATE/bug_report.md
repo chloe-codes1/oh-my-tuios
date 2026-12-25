@@ -10,7 +10,7 @@ labels: bug
 
 **Output of `omt doctor` and `tuios --version`**
 
-```
+```text
 ```
 
 Remove private text from ledger lines before you paste them.

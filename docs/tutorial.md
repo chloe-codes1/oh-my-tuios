@@ -16,7 +16,7 @@ The boss is in tab 1 and the request board is in tab 2. If the agent asks whethe
 
 In Claude Code, type:
 
-```
+```text
 /spin List the five largest files in ~/Downloads. Do not delete anything.
 ```
 

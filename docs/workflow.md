@@ -42,11 +42,19 @@ omt request update R-001 --status waiting_on_me --actor "Alex" --next-action "Re
 | `waiting_external` | Another person, CI or a review |
 | `done` | Nobody. The result was delivered |
 
-`omt request snooze R-001 --follow-up 2026-12-20T09:00` puts a decision off.
+To put a decision off:
+
+```sh
+omt request snooze R-001 --follow-up 2026-12-20T09:00
+```
 
 ![The board: one decision, one unread result, two requests in progress and one waiting](images/board.png)
 
-`omt board` shows all of it live. Move to a request to see its workers and steps.
+```sh
+omt board
+```
+
+This shows all of it live. Move to a request to see its workers and steps.
 
 ## 4. Report, deliver, see
 
@@ -58,9 +66,14 @@ omt request seen R-001      # you acknowledged it
 
 ![The details of a request, with its result, evidence and history](images/result.png)
 
-These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen. `omt request reopen R-001` continues a finished request.
+These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen.
 
-`omt request cancel R-001 --reason "The feature was dropped"` closes a request that nobody needs any more. It does not stop an agent that still works on it.
+```sh
+omt request reopen R-001                                     # continue a finished request
+omt request cancel R-001 --reason "The feature was dropped"  # close one nobody needs
+```
+
+Cancel does not stop an agent that still works on the request.
 
 ## 5. Clean up
 

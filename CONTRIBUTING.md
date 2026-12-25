@@ -20,11 +20,19 @@ In a bug report, include the output of `omt doctor`, `tuios --version` and the c
 
 ## Private text
 
-`scripts/check-private.sh` refuses home folder paths and email addresses. To refuse your own words too, such as your employer or a customer, list them one per line in `~/.config/oh-my-tuios/private-words`. That file stays on your machine.
+```sh
+scripts/check-private.sh
+```
+
+It refuses home folder paths and email addresses. To refuse your own words too, such as your employer or a customer, list them one per line in `~/.config/oh-my-tuios/private-words`. That file stays on your machine.
 
 ## Screenshots
 
-`scripts/screenshots.sh` draws `docs/images` again. It needs tuios and JetBrainsMono Nerd Font, uses a temporary home, and reads nothing of yours. Look at every picture before you commit it.
+```sh
+scripts/screenshots.sh
+```
+
+It draws `docs/images` again. It needs tuios and JetBrainsMono Nerd Font, uses a temporary home, and reads nothing of yours. Look at every picture before you commit it.
 
 ## Release
 

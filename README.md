@@ -22,13 +22,17 @@ omt setup --dry-run   # see what it would do
 omt setup
 ```
 
-With Rust instead of Homebrew: `cargo install --locked --git https://github.com/chloe-codes1/oh-my-tuios`.
+With Rust instead of Homebrew:
+
+```sh
+cargo install --locked --git https://github.com/chloe-codes1/oh-my-tuios
+```
 
 It asks which agents you use, installs what is missing (tuios, a font with icons, your agents), adds the settings, and lists the steps only you can do, such as logging in. If it stops halfway, run it again.
 
 Or let an agent you already have do it. Paste this into it:
 
-```
+```text
 Set up oh-my-tuios for me. Follow https://raw.githubusercontent.com/chloe-codes1/oh-my-tuios/main/docs/install-with-an-agent.md
 ```
 
@@ -69,7 +73,13 @@ Claude Code and Codex are the ones used every day here. The others follow their 
 | `agents` | tuios hooks for your agents, and the skills `capture`, `handoff`, `review-change` and `tuios-doctor` |
 | `boss` | A request ledger, delegation, a live board, a morning digest, and the skills `spin`, `here`, `done` and `adopt` |
 
-Take only what you want: `omt install look keys`. Three more modules are added only when you ask:
+Take only what you want:
+
+```sh
+omt install look keys
+```
+
+Three more modules are added only when you ask:
 
 | Module | What it adds |
 | --- | --- |
@@ -81,7 +91,7 @@ Take only what you want: `omt install look keys`. Three more modules are added o
 
 ![A task boss with four steps on the left, and its two workers on the right](docs/images/delegation.png)
 
-```
+```text
 you ── boss ──┬── task boss R-001 ──┬── worker
               │                     └── worker
               ├── task boss R-002

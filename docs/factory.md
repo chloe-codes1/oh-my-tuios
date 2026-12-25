@@ -2,7 +2,7 @@
 
 A factory here is not a swarm of agents that ships while you sleep. It is a fixed path from a request to a proven result, where each stage has a check and you appear only at the decisions.
 
-```
+```text
 you            agree ─────────────── decide ─────────────── accept
                  │                     │                      ▲
 task boss        └─> plan ──> build ──> prove ──────> report ─┘
@@ -38,7 +38,7 @@ The stages are in [`task-brief.md`](../assets/boss/task-brief.md), which every d
 
 ## Try it
 
-```
+```text
 /spin In ~/code/app, the login test fails now and then. Find out why and fix it. Do not change the public API.
 ```
 

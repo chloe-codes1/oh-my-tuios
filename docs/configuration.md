@@ -30,11 +30,20 @@ Settings are in `~/.config/oh-my-tuios/config.json`. `omt install` writes the fl
 - `omt doctor` cannot check the login of OpenCode, Copilot and Pi.
 - Agents ask for approval as they always do. Only Codex starts with `--approve-for-me`. To change that, or to choose a model, set `--agent-command`, for example `--agent-command 'codex -m MODEL --approve-for-me'`.
 
-Any other agent can do the work through `--agent-command`. Run `tuios integration install NAME` for it, so that tuios sees when it rests. `tuios integration status` lists the names.
+Any other agent can do the work through `--agent-command`. Install its tuios integration, so that tuios sees when it rests:
+
+```sh
+tuios integration status         # lists the names
+tuios integration install NAME
+```
 
 ## Change the look or the keys
 
-Put your own value in tuios's `config.toml`. It wins over the files from oh-my-tuios. `tuios config origin KEY` shows which file sets a key.
+Put your own value in tuios's `config.toml`. It wins over the files from oh-my-tuios. To see which file sets a key:
+
+```sh
+tuios config origin KEY
+```
 
 ## Files
 
@@ -77,8 +86,17 @@ A plugin is other people's text that your agent follows. Read it before you add 
 
 ## Update and uninstall
 
-`brew upgrade omt`, then `omt install`.
+```sh
+brew upgrade omt
+omt install
+```
 
-`omt uninstall keys` removes one module and keeps the rest. Plugins stay installed.
+To remove one module and keep the rest:
+
+```sh
+omt uninstall keys
+```
+
+Plugins stay installed.
 
 `omt uninstall` removes the files and blocks it added and restores the ones it backed up. It keeps files you edited, your settings, your ledger, the programs, and the tuios agent integration.

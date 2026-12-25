@@ -19,7 +19,7 @@ Files in `assets/` can contain `{{USER}}`, `{{LANGUAGE}}`, `{{CONFIG}}` and `{{O
 
 ## The ledger
 
-```
+```text
 omt spin ────┐                              ┌─── omt board, omt digest
 agents ──────┼──> decide ──> event ──> file ┼─── omt notify
 you ─────────┘    requests.jsonl            └─── omt reap

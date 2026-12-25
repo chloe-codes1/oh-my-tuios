@@ -25,7 +25,12 @@ omt spin R-001 --session SESSION --reuse-pane WINDOW_ID --brief brief.md
 
 ## No digest arrives
 
-- `omt notify morning --dry-run` prints what would be sent. Before the digest hour it prints nothing.
+- This prints what would be sent. Before the digest hour it prints nothing.
+
+  ```sh
+  omt notify morning --dry-run
+  ```
+
 - The session and the pane must both be named `boss`.
 - The log is `~/.local/state/oh-my-tuios/digest.log`.
 
@@ -47,7 +52,11 @@ tuios warns about keys spelled with `alt+` on macOS, and its own tmux preset has
 
 ## The dock flickers or shows Warp messages
 
-The tuios daemon was started from Warp without `omt boss` or the `tuios` shell function. Finish your work, end the daemon with `tuios kill-server`, and start tuios from a new terminal. This ends every running pane.
+The tuios daemon was started from Warp without `omt boss` or the `tuios` shell function. Finish your work, end the daemon, and start tuios from a new terminal. This ends every running pane.
+
+```sh
+tuios kill-server
+```
 
 ## Agent state shows up late in the ledger
 
