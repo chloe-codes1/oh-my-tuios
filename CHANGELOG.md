@@ -4,11 +4,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
 ### Changed
 
 - The boss looks for results in the ledger, because tuios mail can be lost, and knows how to move a pane to another session.
 - The working rules ask for a second opinion on a plan, a mark on every guess, and a translation of drafts that others will read.
 - The configuration guide shows how to choose a Codex model.
+- A release asks for one macOS runner instead of three, and the GitHub actions and `plist` are up to date.
+
+### Fixed
+
+- The working rules now use your name and language.
 
 ## [0.1.0] - 2026-12-16
 
