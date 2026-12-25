@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The configuration guide shows how to choose a Codex model.
 - A release asks for one macOS runner instead of three, and the GitHub actions and `plist` are up to date.
 
+### Removed
+
+- The Korean README. It had fallen behind the English one.
+
 ### Fixed
 
 - The working rules now use your name and language.

@@ -6,8 +6,6 @@
 
 **A ready-made [tuios](https://github.com/Gaurav-Gosain/tuios) setup for agent-native engineering.** Go from a new Mac to a terminal where one agent, the boss, runs your other agents and keeps every request open until you have seen the result.
 
-English | [한국어](README.ko.md)
-
 > Community project. Not affiliated with tuios.
 
 ![The boss on the left names one decision and one new result. The board on the right lists five requests by state.](docs/images/overview.png)
