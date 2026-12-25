@@ -28,7 +28,7 @@ Settings are in `~/.config/oh-my-tuios/config.json`. `omt install` writes the fl
 - OpenCode reads `CLAUDE.md` only while it has no `AGENTS.md` of its own. `omt` does not create one that would hide your `CLAUDE.md`.
 - Cursor has no file for instructions that apply everywhere. The boss and its workers get theirs in the first prompt. After a long conversation, tell the boss to read `~/.config/oh-my-tuios/boss-flow.md` again.
 - `omt doctor` cannot check the login of OpenCode, Copilot and Pi.
-- Agents ask for approval as they always do. Only Codex starts with `--approve-for-me`. To change that, set `--agent-command`.
+- Agents ask for approval as they always do. Only Codex starts with `--approve-for-me`. To change that, or to choose a model, set `--agent-command`, for example `--agent-command 'codex -m MODEL --approve-for-me'`.
 
 Any other agent can do the work through `--agent-command`. Run `tuios integration install NAME` for it, so that tuios sees when it rests. `tuios integration status` lists the names.
 

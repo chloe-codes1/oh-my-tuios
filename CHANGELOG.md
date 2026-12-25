@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- The boss looks for results in the ledger, because tuios mail can be lost, and knows how to move a pane to another session.
+- The working rules ask for a second opinion on a plan, a mark on every guess, and a translation of drafts that others will read.
+- The configuration guide shows how to choose a Codex model.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

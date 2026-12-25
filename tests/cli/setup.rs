@@ -629,3 +629,12 @@ fn doctor_does_not_call_the_boss_missing_when_tuios_cannot_answer() {
     assert!(report.contains("warn  Could not check the boss pane"), "{report}");
     assert!(!report.contains("No boss pane"), "{report}");
 }
+
+#[test]
+fn the_working_rules_name_you_and_your_language() {
+    let mac = Mac::new();
+    mac.ok(&["install", "rules", "--agents", "claude", "--user", "Alex", "--language", "Korean"]);
+    let rules = mac.read(".claude/CLAUDE.md");
+    assert!(rules.contains("Talk to Alex in Korean"), "{rules}");
+    assert!(!rules.contains("{{"), "{rules}");
+}

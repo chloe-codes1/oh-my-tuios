@@ -106,7 +106,7 @@ impl Installer<'_> {
             sections.push(self.render(BOSS_RULES)?);
         }
         if modules.contains(&Module::Rules) {
-            sections.push(include_str!("../../assets/rules/rules.md").to_owned());
+            sections.push(self.render(include_str!("../../assets/rules/rules.md"))?);
         }
         if sections.is_empty() {
             return Ok(());
