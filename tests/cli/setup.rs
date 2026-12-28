@@ -401,6 +401,7 @@ fn any_supported_agent_can_run_the_boss_and_do_the_work() {
     ] {
         assert!(calls.contains(call), "{call}: {calls}");
     }
+    assert!(calls.contains("--no-wait -- --prompt You are the boss."), "{calls}");
     assert!(!calls.contains("plugin"), "{calls}");
     let report = mac.fails(&["doctor"]);
     assert!(report.contains("FAIL  cursor-agent is not logged in"), "{report}");

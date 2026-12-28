@@ -2,13 +2,14 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, HashSet},
     fs,
+    time::Duration,
 };
 
 use clap::Parser;
 use serde_json::json;
 
 use super::*;
-use crate::config::Choices;
+use crate::config::{Choices, Module};
 
 #[derive(Default)]
 struct Session {
@@ -23,6 +24,7 @@ struct FakeTuios {
     calls: RefCell<Vec<Vec<String>>>,
     broken: HashSet<&'static str>,
     loses_prompt: bool,
+    never_begins: bool,
 }
 
 impl FakeTuios {
@@ -93,6 +95,9 @@ impl Tuios for FakeTuios {
                         }
                         json!({"window_id": pane, "prompt_status": "sent"})
                     }
+                    // tuios guesses "working" from a screen that is still being drawn.
+                    "get-agent-state" if self.never_begins => json!({"state": "working", "source": "detect"}),
+                    "get-agent-state" => json!({"state": "working", "source": "report"}),
                     "close-window" => {
                         session.windows.retain(|window| window.0 != args[1]);
                         json!(null)
@@ -151,7 +156,8 @@ impl Desk {
         let args = ["spin", "R-001"].iter().chain(args).map(|arg| if *arg == "BRIEF" { &brief } else { *arg });
         let options = Line::try_parse_from(args)?.options;
         let template = self.folder.path().join("brief.md");
-        Spin { options: &options, settings: &self.settings, store: &self.store, tuios, template }.run()
+        let patience = Duration::ZERO;
+        Spin { options: &options, settings: &self.settings, store: &self.store, tuios, template, patience }.run()
     }
 
     fn request(&self) -> Request {
@@ -295,6 +301,42 @@ fn a_pane_that_missed_its_brief_still_gets_an_owner() {
     assert!(desk.request().pane.is_some());
     assert!(desk.spin(&tuios, &[]).unwrap_err().to_string().contains("already has an owner"));
     assert_eq!(tuios.started().len(), 1);
+}
+
+#[test]
+fn a_brief_counts_as_delivered_only_when_the_agent_reports_work() {
+    for (never_begins, modules, delivered) in
+        [(false, vec![Module::Agents], true), (true, vec![Module::Agents], false), (true, vec![Module::Boss], true)]
+    {
+        let (mut desk, tuios) = (Desk::new(), FakeTuios { never_begins, ..FakeTuios::default() });
+        desk.settings.modules = modules;
+        let result = desk.spin(&tuios, &[]);
+        assert_eq!(result.is_ok(), delivered, "{never_begins}: {result:?}");
+        assert!(desk.request().pane.is_some());
+    }
+}
+
+#[test]
+fn a_command_that_omt_does_not_know_is_not_asked_for_a_report() {
+    let (mut desk, tuios) = (Desk::new(), FakeTuios { never_begins: true, ..FakeTuios::default() });
+    desk.settings.modules = vec![Module::Agents];
+    desk.settings.agent_command = "my-agent".to_owned();
+    desk.spin(&tuios, &[]).unwrap();
+}
+
+#[test]
+fn opencode_gets_its_brief_as_an_option() {
+    for (agent, is_option) in [("opencode", true), ("cursor", false)] {
+        let (desk, tuios) = (Desk::new(), FakeTuios::default());
+        desk.spin(&tuios, &["--agent", agent]).unwrap();
+        let calls = tuios.calls.borrow();
+        let start = calls.iter().find(|call| call[0] == "start-agent").unwrap();
+        let place = |word| start.iter().position(|arg| arg == word);
+        assert!(start[place("--prompt").unwrap() + 1].contains("task boss for request R-001"), "{start:?}");
+        assert_eq!(place("--").is_some_and(|end| end < place("--prompt").unwrap()), is_option, "{start:?}");
+        assert_eq!(place("--no-wait").is_some(), is_option, "waiting would last until the work is done");
+        assert!(place("--").is_none_or(|end| place("--json").unwrap() < end), "{start:?}");
+    }
 }
 
 #[test]

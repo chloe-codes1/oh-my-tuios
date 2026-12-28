@@ -11,7 +11,10 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 
-use crate::ledger::{PaneId, Place};
+use crate::{
+    config,
+    ledger::{PaneId, Place},
+};
 
 pub(crate) trait Tuios {
     fn run(&self, args: &[&str]) -> Result<String>;
@@ -157,6 +160,29 @@ pub(crate) struct Workspace {
     #[serde(default, deserialize_with = "or_default")]
     pub(crate) name: String,
     pub(crate) window_count: u32,
+}
+
+/// The last arguments of `start-agent`. tuios types a prompt, and `OpenCode` can lose what is typed while it starts,
+/// so it gets the prompt as an option of its own. tuios would then wait until that work is done.
+pub(crate) fn first_prompt<'a>(command: &str, prompt: &'a str, option: Option<&'a str>) -> Vec<&'a str> {
+    if config::Agent::of(command) == Some(config::Agent::Opencode) {
+        return vec!["--no-wait", "--", "--prompt", prompt];
+    }
+    let mut args = vec!["--prompt", prompt];
+    args.extend(option.into_iter().flat_map(|option| ["--", option]));
+    args
+}
+
+/// A state that tuios only read from the screen can be wrong while an agent starts.
+pub(crate) fn reports_work(tuios: &dyn Tuios, session: &str, pane: &PaneId) -> bool {
+    #[derive(Deserialize)]
+    struct Report {
+        state: String,
+        source: String,
+    }
+    read::<Report>(tuios, &["get-agent-state", "-s", session, "-w", pane.as_str(), "--json"]).is_ok_and(|report| {
+        report.source == "report" && matches!(report.state.as_str(), "working" | "needs_input" | "done")
+    })
 }
 
 fn read<T: DeserializeOwned>(tuios: &dyn Tuios, args: &[&str]) -> Result<T> {

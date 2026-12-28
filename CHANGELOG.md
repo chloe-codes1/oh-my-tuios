@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- OpenCode gets its first instructions when it starts, as a boss or as a worker. They were typed into it, and were sometimes lost.
+- `omt spin` checks that the agent begins to work, and says so when it does not. This needs the `agents` module.
+
 ## [0.1.2] - 2026-12-28
 
 ### Added

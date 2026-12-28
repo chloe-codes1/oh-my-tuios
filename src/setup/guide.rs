@@ -216,11 +216,8 @@ pub(crate) fn open_boss(settings: &Settings, tuios: &dyn Tuios) -> Result<()> {
             let prompt = format!("You are the boss. Read {}, then say in one line that you are ready.", flow.display());
             let workspace = settings.workspace.display().to_string();
             let rule = config::read_rule(agent, None);
-            let mut args =
-                vec!["start-agent", agent, "-s", &session, "--name", &name, "--cwd", &workspace, "--prompt", &prompt];
-            if let Some(rule) = &rule {
-                args.extend(["--", rule]);
-            }
+            let mut args = vec!["start-agent", agent, "-s", &session, "--name", &name, "--cwd", &workspace];
+            args.extend(tuios::first_prompt(agent, &prompt, rule.as_deref()));
             match tuios.run(&args) {
                 Ok(answer) => println!("{}", answer.trim()),
                 Err(error) => {

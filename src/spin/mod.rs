@@ -6,6 +6,8 @@ use std::{
     env,
     fs::File,
     path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail};
@@ -15,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use self::tabs::Tab;
 use crate::{
-    config::{self, Agent, Settings},
+    config::{self, Agent, Module, Settings},
     ledger::{Ledger, PaneId, Request, RequestId, Status, Store},
     lock,
     request::{self, Action, OptionalPane, pane_id},
@@ -68,8 +70,7 @@ fn own_session(name: &str) -> Result<String, String> {
 #[derive(Deserialize)]
 struct Started {
     window_id: PaneId,
-    #[serde(default)]
-    prompt_status: String,
+    prompt_status: Option<String>,
 }
 
 struct Spin<'run> {
@@ -78,11 +79,13 @@ struct Spin<'run> {
     store: &'run Store,
     tuios: &'run dyn Tuios,
     template: PathBuf,
+    /// How long an agent may take to begin
+    patience: Duration,
 }
 
 pub(crate) fn run(options: &Options, settings: &Settings, store: &Store, tuios: &dyn Tuios) -> Result<()> {
     let template = config::folder().join("task-brief.md");
-    Spin { options, settings, store, tuios, template }.run()
+    Spin { options, settings, store, tuios, template, patience: Duration::from_secs(60) }.run()
 }
 
 impl Spin<'_> {
@@ -111,10 +114,34 @@ impl Spin<'_> {
         self.register(session.clone(), pane.clone())?;
         match started {
             None => self.hand_over(&session, &pane),
-            Some(started) if started.prompt_status != "sent" => {
+            Some(started)
+                if started.prompt_status.as_deref().is_some_and(|status| status != "sent")
+                    || !self.has_begun(&session, &pane) =>
+            {
                 bail!("The pane is registered, but the brief may not have arrived. Look at the pane before you retry.")
             }
             Some(_) => Ok(()),
+        }
+    }
+
+    fn command(&self) -> &str {
+        self.options.agent.map_or(self.settings.agent_command.as_str(), |agent| self.settings.command_for(agent))
+    }
+
+    /// Only an agent with the tuios integration reports what it does.
+    fn has_begun(&self, session: &str, pane: &PaneId) -> bool {
+        if Agent::of(self.command()).is_none() || !self.settings.modules.contains(&Module::Agents) {
+            return true;
+        }
+        let started = Instant::now();
+        loop {
+            if tuios::reports_work(self.tuios, session, pane) {
+                return true;
+            }
+            if started.elapsed() >= self.patience {
+                return false;
+            }
+            thread::sleep(Duration::from_secs(1));
         }
     }
 
@@ -201,8 +228,8 @@ impl Spin<'_> {
     }
 
     fn start_agent(&self, tab: &Tab) -> Result<Started> {
-        let Options { id, cwd, worker, agent, .. } = self.options;
-        let command = agent.map_or(self.settings.agent_command.as_str(), |agent| self.settings.command_for(agent));
+        let Options { id, cwd, worker, .. } = self.options;
+        let command = self.command();
         let cwd = cwd.canonicalize().with_context(|| format!("opening {}", cwd.display()))?;
         let cwd = cwd.to_str().context("the folder name must be UTF-8")?;
         let name = worker.clone().unwrap_or_else(|| id.as_str().to_lowercase());
@@ -221,12 +248,10 @@ impl Spin<'_> {
         if let Some(variable) = &ledger_variable {
             args.extend(["--env", variable]);
         }
-        args.extend(["--workspace", &workspace, "--prompt", &prompt, "--json"]);
+        args.extend(["--workspace", &workspace, "--json"]);
         let brief = self.options.brief.as_ref().map(|brief| brief.canonicalize()).transpose()?;
         let rule = config::read_rule(command, brief.as_deref());
-        if let Some(rule) = &rule {
-            args.extend(["--", rule]);
-        }
+        args.extend(tuios::first_prompt(command, &prompt, rule.as_deref()));
         match self.tuios.run(&args) {
             Ok(answer) => serde_json::from_str(&answer).context("unexpected answer from tuios start-agent"),
             // tuios also fails when only the prompt got lost. The pane is open then, and needs an owner.
