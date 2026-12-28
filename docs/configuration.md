@@ -64,7 +64,7 @@ tuios config origin KEY
 | `~/.config/oh-my-tuios/` | Settings, rendered rules, the shell script and the install manifest |
 | `~/Library/Application Support/tuios/config.d/` | tuios settings (`~/.config/tuios/config.d/` on Linux) |
 | `~/.claude/skills/`, `~/.agents/skills/` | Skills for your agents |
-| `~/.zshrc`, the [instructions](#agents) of each agent, `~/.codex/config.toml` | One marked block each. The Codex setting is skipped if you have set it yourself |
+| `~/.zshrc`, the [instructions](#agents) of each agent, `~/.codex/config.toml` | One marked block each, or one marked line for Codex. That line is skipped if you have set it yourself |
 | `~/.local/state/boss/requests.jsonl` | The ledger |
 | `~/.claude/settings.json` | With `guards`: permission rules and one hook |
 | `~/.config/oh-my-tuios/keep` | Pane names or IDs that `omt reap` must never close, one per line |

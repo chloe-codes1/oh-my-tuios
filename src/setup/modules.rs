@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use super::{
     agent::{TIMEOUT, find, omt, quoted, run},
-    files::{Existing, Files, Marks, Place, without_block},
+    files::{Existing, Files, Place, without_block},
     guards, plugins,
 };
 use crate::{
@@ -67,7 +67,7 @@ impl Installer<'_> {
                 self.files.write(&script, include_bytes!("../../assets/shell/oh-my-tuios.zsh"), Existing::Replace)?;
                 let script = quoted(&script);
                 let line = format!("[ -f {script} ] && source {script}");
-                self.files.block(&config::home().join(".zshrc"), &line, Marks::Shell, Place::Bottom)
+                self.files.block(&config::home().join(".zshrc"), &line, Place::Bottom)
             }
             Module::Agents => {
                 self.skills(&AGENT_SKILLS)?;
@@ -75,7 +75,7 @@ impl Installer<'_> {
                     self.files.keep(&config::home().join(".codex/config.toml"));
                     return Ok(());
                 }
-                self.integrations();
+                self.integrations()?;
                 if self.settings.agents.contains(&Agent::Codex) { self.codex() } else { Ok(()) }
             }
             Module::Boss => {
@@ -121,7 +121,7 @@ impl Installer<'_> {
             }
         }
         for path in paths {
-            self.files.block(&path, &sections.join("\n"), Marks::Markdown, Place::Bottom)?;
+            self.files.block(&path, &sections.join("\n"), Place::Bottom)?;
         }
         Ok(())
     }
@@ -177,13 +177,15 @@ impl Installer<'_> {
         self.settings.agents.iter().map(|agent| agent.skills()).collect()
     }
 
-    fn integrations(&self) {
+    fn integrations(&self) -> Result<()> {
         for agent in &self.settings.agents {
             let name = agent.harness();
             if find("tuios").is_none() || !agent.is_installed() {
                 println!("  skip the {name} integration: tuios or {} is not installed yet", agent.program());
                 continue;
             }
+            // tuios refuses an agent that has never run, because its folder is missing.
+            self.files.folder(&agent.folder())?;
             self.files.say("run", format!("tuios integration install {name}"));
             if !self.files.dry_run
                 && let Err(error) = Cli::with_timeout(TIMEOUT).run(&["integration", "install", name])
@@ -191,16 +193,17 @@ impl Installer<'_> {
                 eprintln!("  warning: {error:#}");
             }
         }
+        Ok(())
     }
 
     /// Two Codex start screens keep tuios from seeing a ready prompt.
     fn codex(&mut self) -> Result<()> {
         let path = config::home().join(".codex/config.toml");
         let text = if path.is_file() { fs::read_to_string(&path)? } else { String::new() };
-        let own = without_block(&text).unwrap_or(text);
+        let own = without_block(&path, &text).unwrap_or(text);
         let chosen = own.lines().any(|line| line.trim_start().starts_with("check_for_update_on_startup"));
         if !chosen {
-            self.files.block(&path, "check_for_update_on_startup = false", Marks::Shell, Place::Top)?;
+            self.files.block(&path, "check_for_update_on_startup = false", Place::Top)?;
         }
         let features = run("codex", &["features", "list"]).unwrap_or_default();
         let starts_daemon = features.lines().any(|line| {

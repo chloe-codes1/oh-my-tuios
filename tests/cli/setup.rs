@@ -389,7 +389,7 @@ fn any_supported_agent_can_run_the_boss_and_do_the_work() {
     let output = mac.ok(&["install", "boss", "agents", "rules", "plugins", "guards", "--agents", "opencode,cursor"]);
     assert_eq!(output.matches(".agents/skills/spin/SKILL.md").count(), 1, "{output}");
     assert!(mac.read(".config/opencode/AGENTS.md").contains("boss-flow.md"));
-    assert!(!mac.path(".claude").exists() && !mac.path(".codex").exists() && !mac.path(".cursor").exists());
+    assert!(!mac.path(".claude").exists() && !mac.path(".codex").exists());
     mac.ok(&["boss"]);
     let calls = mac.home.calls();
     for call in [
@@ -652,4 +652,37 @@ fn the_working_rules_name_you_and_your_language() {
     let rules = mac.read(".claude/CLAUDE.md");
     assert!(rules.contains("Talk to Alex in Korean"), "{rules}");
     assert!(!rules.contains("{{"), "{rules}");
+}
+
+#[test]
+fn settings_that_codex_adds_later_are_never_removed() {
+    let theirs = "\n[plugins.\"a@b\"]\nenabled = true\n";
+    let line = "check_for_update_on_startup = false";
+    let by_an_older_version = format!("# >>> oh-my-tuios >>>\n{line}\n{theirs}# <<< oh-my-tuios <<<\n");
+    for older in [false, true] {
+        let mac = Mac::new();
+        let path = mac.path(".codex/config.toml");
+        mac.ok(&["install", "agents", "--agents", "codex"]);
+        let ours = mac.read(".codex/config.toml");
+        assert!(ours.starts_with(line), "{ours}");
+        fs::write(&path, if older { by_an_older_version.clone() } else { format!("{ours}{theirs}") }).unwrap();
+        mac.ok(&["install"]);
+        assert_eq!(mac.read(".codex/config.toml"), format!("{ours}{theirs}"));
+        assert!(!mac.ok(&["install", "--dry-run"]).contains("config.toml"), "a second run changes nothing");
+        mac.ok(&["uninstall"]);
+        assert_eq!(mac.read(".codex/config.toml"), theirs);
+    }
+}
+
+#[test]
+fn a_new_agent_gets_its_integration_before_its_first_run() {
+    let mac = Mac::new();
+    let script =
+        r#"case "$3" in codex) ls "$HOME/.codex";; cursor-agent) ls "$HOME/.cursor";; pi) ls "$HOME/.pi/agent";; esac"#;
+    mac.home.tool("tuios", script);
+    for program in ["cursor-agent", "pi"] {
+        mac.home.tool(program, "");
+    }
+    let output = mac.ok(&["install", "agents", "--agents", "codex,cursor,pi"]);
+    assert!(!output.contains("warning"), "{output}");
 }

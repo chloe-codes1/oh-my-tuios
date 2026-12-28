@@ -18,13 +18,33 @@ use crate::config;
 pub(super) enum Marks {
     Shell,
     Markdown,
+    /// One marked line. Codex rewrites its settings and moves comments, so a block could swallow what it adds.
+    Toml,
 }
 
+const TOML_MARK: &str = " # oh-my-tuios";
+
 impl Marks {
+    fn of(path: &Path) -> Self {
+        match path.extension().and_then(|extension| extension.to_str()) {
+            Some("md") => Self::Markdown,
+            Some("toml") => Self::Toml,
+            _ => Self::Shell,
+        }
+    }
+
     fn pair(self) -> (&'static str, &'static str) {
         match self {
-            Self::Shell => ("# >>> oh-my-tuios >>>", "# <<< oh-my-tuios <<<"),
+            Self::Shell | Self::Toml => ("# >>> oh-my-tuios >>>", "# <<< oh-my-tuios <<<"),
             Self::Markdown => ("<!-- >>> oh-my-tuios >>> -->", "<!-- <<< oh-my-tuios <<< -->"),
+        }
+    }
+
+    fn wrap(self, body: &str) -> String {
+        let (start, end) = self.pair();
+        match self {
+            Self::Toml => format!("{body}{TOML_MARK}\n"),
+            Self::Shell | Self::Markdown => format!("{start}\n{}\n{end}\n", body.trim()),
         }
     }
 }
@@ -154,19 +174,19 @@ impl Files {
         Ok(backup)
     }
 
-    pub(super) fn block(&mut self, path: &Path, body: &str, marks: Marks, place: Place) -> Result<()> {
+    pub(super) fn block(&mut self, path: &Path, body: &str, place: Place) -> Result<()> {
         self.keep(path);
+        let marks = Marks::of(path);
         // Several modules share the block for agents, so removing one changes it.
         if self.only_remove && matches!(marks, Marks::Shell) {
             return Ok(());
         }
         let current = if path.is_file() { fs::read_to_string(path)? } else { String::new() };
-        let (start, end) = marks.pair();
-        let block = format!("{start}\n{}\n{end}\n", body.trim());
+        let block = marks.wrap(body);
         if current.contains(&block) {
             return Ok(());
         }
-        let rest = without_block(&current).unwrap_or(current);
+        let rest = without_block(path, &current).unwrap_or(current);
         let text = match place {
             Place::Top => format!("{block}{rest}"),
             Place::Bottom if rest.is_empty() => block,
@@ -176,6 +196,10 @@ impl Files {
         self.manifest.blocks.entry(path.to_owned()).or_insert_with(|| !path.exists());
         self.save()?;
         self.edit(path, &text)
+    }
+
+    pub(super) fn folder(&self, path: &Path) -> Result<()> {
+        if self.dry_run { Ok(()) } else { Ok(fs::create_dir_all(path)?) }
     }
 
     /// Replaces the text of a file the user owns, through a symlink and with the same permissions.
@@ -218,7 +242,7 @@ impl Files {
         if !path.is_file() {
             return Ok(());
         }
-        let Some(rest) = without_block(&fs::read_to_string(path)?) else { return Ok(()) };
+        let Some(rest) = without_block(path, &fs::read_to_string(path)?) else { return Ok(()) };
         self.say("remove the marked block from", path.display());
         if created && rest.trim().is_empty() {
             return self.delete(path);
@@ -251,16 +275,25 @@ fn hash(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(super) fn without_block(text: &str) -> Option<String> {
-    [Marks::Shell, Marks::Markdown].into_iter().find_map(|marks| {
-        let (start, end) = marks.pair();
-        let (before, rest) = text.split_once(start)?;
-        let (_, after) = rest.split_once(end)?;
-        let before = before.strip_suffix('\n').unwrap_or(before);
-        let after = after.strip_prefix('\n').unwrap_or(after);
-        let gap = if before.is_empty() || before.ends_with('\n') || after.is_empty() { "" } else { "\n" };
-        Some(format!("{before}{gap}{after}"))
-    })
+pub(super) fn without_block(path: &Path, text: &str) -> Option<String> {
+    let marks = Marks::of(path);
+    let (start, end) = marks.pair();
+    if matches!(marks, Marks::Toml) {
+        // Up to 0.1.1 this was a block, which can hold settings of the user by now.
+        let block = text.contains(start);
+        let is_ours = |line: &str| {
+            let line = line.trim_end();
+            line.ends_with(TOML_MARK) || block && [start, end, "check_for_update_on_startup = false"].contains(&line)
+        };
+        let rest: String = text.split_inclusive('\n').filter(|line| !is_ours(line)).collect();
+        return (rest != text).then_some(rest);
+    }
+    let (before, rest) = text.split_once(start)?;
+    let (_, after) = rest.split_once(end)?;
+    let before = before.strip_suffix('\n').unwrap_or(before);
+    let after = after.strip_prefix('\n').unwrap_or(after);
+    let gap = if before.is_empty() || before.ends_with('\n') || after.is_empty() { "" } else { "\n" };
+    Some(format!("{before}{gap}{after}"))
 }
 
 /// Writes a file in one step, so that a reader never sees half of it.

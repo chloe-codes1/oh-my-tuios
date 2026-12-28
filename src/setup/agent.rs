@@ -36,17 +36,26 @@ impl Agent {
         self.to_possible_value().map_or_else(String::new, |value| value.get_name().to_owned())
     }
 
+    pub(super) fn folder(self) -> PathBuf {
+        config::home().join(match self {
+            Self::Claude => ".claude",
+            Self::Codex => ".codex",
+            Self::Opencode => ".config/opencode",
+            Self::Cursor => ".cursor",
+            Self::Copilot => ".copilot",
+            Self::Pi => ".pi/agent",
+        })
+    }
+
     /// Cursor has no file for instructions that apply everywhere.
     fn own_rules(self) -> Option<PathBuf> {
-        let path = match self {
-            Self::Claude => ".claude/CLAUDE.md",
-            Self::Codex => ".codex/AGENTS.md",
-            Self::Opencode => ".config/opencode/AGENTS.md",
-            Self::Copilot => ".copilot/copilot-instructions.md",
-            Self::Pi => ".pi/agent/AGENTS.md",
+        let name = match self {
+            Self::Claude => "CLAUDE.md",
+            Self::Codex | Self::Opencode | Self::Pi => "AGENTS.md",
+            Self::Copilot => "copilot-instructions.md",
             Self::Cursor => return None,
         };
-        Some(config::home().join(path))
+        Some(self.folder().join(name))
     }
 
     /// `OpenCode` stops reading the Claude instructions once it has a file of its own, so it gets one only
