@@ -77,6 +77,14 @@ pub(crate) fn doctor(settings: &Settings) -> Result<()> {
     if settings.modules.contains(&Module::Boss) {
         boss(settings.agents[0]);
     }
+    if settings.pr_watch {
+        suggest(
+            run("gh", &["auth", "status"]).is_ok(),
+            "gh can look for pull requests",
+            "gh is missing or not logged in, so nobody watches your pull requests. \
+             Run brew install gh, then gh auth login",
+        );
+    }
     if report.failures > 0 {
         bail!("{} of the checks failed", report.failures);
     }

@@ -65,6 +65,9 @@ struct Choose {
     /// Run the digest and the pane report (macOS)
     #[arg(long)]
     schedule: bool,
+    /// Tell the boss when a pull request on GitHub needs you. Needs gh and the schedule
+    #[arg(long)]
+    pr_watch: bool,
     /// Show the changes and make none
     #[arg(long)]
     dry_run: bool,
@@ -107,6 +110,7 @@ fn choices(modules: &[Module], choose: &Choose, saved: &Choices) -> Choices {
         workspace: or(choose.workspace.as_ref(), saved.workspace.as_ref()),
         digest_hour: choose.digest_hour.or(saved.digest_hour),
         schedule: choose.schedule.then_some(true).or(saved.schedule),
+        pr_watch: choose.pr_watch.then_some(true).or(saved.pr_watch),
         modules: Some(modules.to_vec()),
     }
 }

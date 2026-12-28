@@ -12,6 +12,7 @@ Settings are in `~/.config/oh-my-tuios/config.json`. `omt install` writes the fl
 | `workspace` | `--workspace` | `~` | Where new sessions open |
 | `timezone` | `--timezone` | the system's | Used for deadlines and the digest |
 | `digest_hour` | `--digest-hour` | `9` | The hour of the morning digest, 0 to 23 |
+| `pr_watch` | `--pr-watch` | `false` | Tell the boss about [pull requests](#pull-requests) that need you |
 | `modules` | module names | `look`, `keys`, `shell`, `agents`, `boss` | What `omt install` keeps up to date |
 
 ## Agents
@@ -36,6 +37,17 @@ Any other agent can do the work through `--agent-command`. Install its tuios int
 tuios integration status         # lists the names
 tuios integration install NAME
 ```
+
+## Pull requests
+
+`omt` can tell the boss when someone, or a bot, comments on or reviews your open pull request on GitHub, and when someone asks for your review. It needs [gh](https://cli.github.com), logged in, and the schedule:
+
+```sh
+omt install --schedule --pr-watch
+omt notify pulls --dry-run        # see what it would send
+```
+
+It looks every five minutes while the boss is at rest, and mentions each one once. It only reads. The mail has the link and the author, without the title or the comment, because anyone can write those and an agent reads the mail. To stop it, set `pr_watch` to `false`.
 
 ## Change the look or the keys
 

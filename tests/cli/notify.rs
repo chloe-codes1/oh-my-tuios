@@ -199,3 +199,57 @@ fn long_mail_is_cut_to_what_tuios_accepts() {
     assert!(desk.mail()[0].len() < 8192);
     assert!(desk.mail()[0].ends_with("More items and full details: omt digest"));
 }
+
+fn pulls(comment_by: &str, comment_at: &str, asked: &[&str]) -> String {
+    let asked: Vec<_> = asked.iter().map(|url| json!({"url": url, "author": {"login": "sam"}})).collect();
+    json!({"data": {
+        "viewer": {"login": "alex"},
+        "mine": {"nodes": [{
+            "url": "https://example.com/pull/1",
+            "comments": {"nodes": [{"at": comment_at, "author": {"login": comment_by}}]},
+            "reviews": {"nodes": [{"at": "2026-12-01T00:00:00Z", "author": null}]},
+        }]},
+        "asked": {"nodes": asked},
+    }})
+    .to_string()
+}
+
+#[test]
+fn the_boss_hears_once_about_each_pull_request_that_needs_you() {
+    let desk = Desk::new();
+    let github = |answer: String| desk.home.tool("gh", &format!("echo '{answer}'"));
+    let (own, other) = ("https://example.com/pull/1", "https://example.com/pull/2");
+    github(pulls("robin", "2026-12-02T00:00:00Z", &[other]));
+    desk.tick(&at("08:00"), "idle");
+    assert!(desk.mail().is_empty() && !desk.home.calls().contains("gh "), "it is off until you turn it on");
+
+    let config = desk.home.path.join(".config/oh-my-tuios/config.json");
+    fs::write(config, r#"{"timezone": "Asia/Seoul", "pr_watch": true}"#).unwrap();
+    desk.tick(&at("08:00"), "working");
+    assert_eq!(desk.mail(), [""; 0], "a busy boss is left alone");
+    assert!(succeed(&desk.home.run(&["notify", "pulls", "--dry-run"])).contains(own));
+    desk.tick(&at("08:05"), "idle");
+    desk.tick(&at("08:10"), "idle");
+    assert_eq!(desk.mail().len(), 1);
+    assert!(desk.mail()[0].contains(&format!("{own} | New comment or review by robin")), "{:?}", desk.mail());
+    assert!(desk.mail()[0].contains(&format!("{other} | sam asks for your review")), "{:?}", desk.mail());
+
+    github(pulls("alex", "2026-12-03T00:00:00Z", &[]));
+    desk.tick(&at("08:15"), "idle");
+    assert_eq!(desk.mail().len(), 1, "your own comment is not news");
+    github(pulls("robin", "2026-12-03T01:00:00Z", &[other]));
+    desk.tick(&at("08:20"), "idle");
+    assert_eq!(desk.mail().len(), 2);
+    assert!(desk.mail()[1].contains(own) && desk.mail()[1].contains(other), "a second review request is news");
+}
+
+#[test]
+fn a_failure_at_github_is_reported_and_tried_again() {
+    let desk = Desk::new();
+    desk.home.tool("gh", "echo offline >&2; exit 1");
+    let failed = desk.notify("pulls", &at("08:00"), &[]);
+    assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("offline"));
+    desk.home.tool("gh", &format!("echo '{}'", pulls("robin", "2026-12-02T00:00:00Z", &[])));
+    desk.ok("pulls", &at("08:05"));
+    assert_eq!(desk.mail().len(), 1);
+}

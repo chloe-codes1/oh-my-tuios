@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `omt install --pr-watch` tells the boss when a pull request on GitHub needs you: a new comment or review on yours, or a request for your review. It only reads.
+
 ### Fixed
 
 - A Claude boss or worker reads its instructions in `~/.config/oh-my-tuios` without asking. It still asks before it changes them.

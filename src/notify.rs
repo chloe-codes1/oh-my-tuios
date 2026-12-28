@@ -14,7 +14,7 @@ use crate::{
     board::digest,
     config::{self, Settings},
     ledger::{self, PaneId, Place, Request, Status, Store},
-    lock,
+    lock, pulls,
     time::{self, When},
     tuios::{self, LivePanes, Tuios},
 };
@@ -41,6 +41,8 @@ enum Mode {
     Morning,
     /// Decisions that are due
     Check,
+    /// Pull requests that need you, on GitHub
+    Pulls,
     /// One pane's new state, from the tuios hook
     Observe,
 }
@@ -54,6 +56,7 @@ struct Sent {
     decisions: BTreeMap<String, (String, String, String)>,
     results: BTreeSet<String>,
     followups: BTreeSet<(String, String)>,
+    pulls: BTreeSet<(String, String)>,
 }
 
 type History = BTreeMap<String, Sent>;
@@ -130,9 +133,12 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
     /// One failed step must not stop the others, so errors are collected and reported at the end.
     fn run(&mut self, mode: Mode) -> Result<()> {
         let steps: &[fn(&mut Self) -> Result<()>] = match mode {
-            Mode::Tick => &[Self::observe_all, Self::morning, Self::all_decisions, Self::news_at_rest],
+            Mode::Tick => {
+                &[Self::observe_all, Self::morning, Self::all_decisions, Self::news_at_rest, Self::pulls_at_rest]
+            }
             Mode::Morning => &[Self::morning],
             Mode::Check => &[Self::all_decisions],
+            Mode::Pulls => &[Self::pulls],
             Mode::Observe => &[Self::observe_caller, Self::caller_decisions],
         };
         let failures: Vec<String> =
@@ -283,6 +289,25 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
         }
         if self.sent.results != waiting || !sections.is_empty() {
             self.sent.results = waiting;
+            self.remember()?;
+        }
+        Ok(())
+    }
+
+    fn pulls_at_rest(&mut self) -> Result<()> {
+        if self.settings.pr_watch && self.boss_rests() { self.pulls() } else { Ok(()) }
+    }
+
+    fn pulls(&mut self) -> Result<()> {
+        let waiting = pulls::waiting()?;
+        let new: Vec<_> = waiting.iter().filter(|pull| !self.sent.pulls.contains(&pull.key)).collect();
+        if !new.is_empty() {
+            let lines: Vec<_> = new.iter().map(|pull| pull.line.as_str()).collect();
+            self.mail(&format!("Pull requests that need {}\n{}", self.settings.user_name, lines.join("\n")))?;
+        }
+        let waiting = waiting.into_iter().map(|pull| pull.key).collect();
+        if self.sent.pulls != waiting {
+            self.sent.pulls = waiting;
             self.remember()?;
         }
         Ok(())

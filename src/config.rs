@@ -105,6 +105,8 @@ pub(crate) struct Choices {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) schedule: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pr_watch: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) modules: Option<Vec<Module>>,
 }
 
@@ -129,6 +131,7 @@ pub(crate) struct Settings {
     pub(crate) boss_command: String,
     pub(crate) workspace: PathBuf,
     pub(crate) digest_hour: i8,
+    pub(crate) pr_watch: bool,
     pub(crate) modules: Vec<Module>,
 }
 
@@ -155,6 +158,7 @@ impl Settings {
             agents,
             workspace: expand_home(&choices.workspace.unwrap_or_else(|| "~".to_owned())),
             digest_hour: choices.digest_hour.unwrap_or(9),
+            pr_watch: choices.pr_watch.unwrap_or_default(),
             modules: choices.modules.unwrap_or_default(),
         })
     }

@@ -10,6 +10,7 @@
 | `src/spin/` | `omt spin`: finds a tab, starts the agent, records the owner |
 | `src/reap/` | `omt reap`: finished panes |
 | `src/notify.rs` | `omt notify`: mail to the boss |
+| `src/pulls.rs` | Reads which pull requests need you, through `gh` |
 | `src/setup/` | `setup`, `install`, `uninstall`, `doctor`, `boss` |
 | `src/tuios.rs` | Every call to tuios |
 | `assets/` | Settings, skills and rules, one folder for each module |
@@ -42,7 +43,7 @@ tuios reports whether an agent is working, idle or waiting. The ledger records t
 
 ## Notifications
 
-`omt notify tick` runs on the schedule. It records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. A failed send is tried again on the next run.
+`omt notify tick` runs on the schedule. It records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. With `pr_watch`, it also sends pull requests that need you when the boss is at rest. A failed send is tried again on the next run.
 
 ## Closing panes
 
