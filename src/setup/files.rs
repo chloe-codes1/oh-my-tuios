@@ -259,6 +259,12 @@ impl Files {
             self.say("remove", path.display());
             if !self.dry_run {
                 fs::remove_file(path)?;
+                if path.ends_with("SKILL.md")
+                    && let Some(folder) = path.parent()
+                {
+                    // Fails, as it should, when the user keeps something else in it.
+                    fs::remove_dir(folder).ok();
+                }
             }
         }
         if let Some(backup) = self.manifest.backups.get(path).filter(|backup| backup.symlink_metadata().is_ok()) {

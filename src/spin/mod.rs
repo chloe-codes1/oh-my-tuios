@@ -227,7 +227,11 @@ impl Spin<'_> {
         if let Some(rule) = &rule {
             args.extend(["--", rule]);
         }
-        serde_json::from_str(&self.tuios.run(&args)?).context("unexpected answer from tuios start-agent")
+        match self.tuios.run(&args) {
+            Ok(answer) => serde_json::from_str(&answer).context("unexpected answer from tuios start-agent"),
+            // tuios also fails when only the prompt got lost. The pane is open then, and needs an owner.
+            Err(error) => serde_json::from_str(&error.to_string()).map_err(|_| error),
+        }
     }
 
     fn assignment(&self) -> Result<String> {

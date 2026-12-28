@@ -22,6 +22,7 @@ struct FakeTuios {
     sessions: RefCell<BTreeMap<String, Session>>,
     calls: RefCell<Vec<Vec<String>>>,
     broken: HashSet<&'static str>,
+    loses_prompt: bool,
 }
 
 impl FakeTuios {
@@ -87,6 +88,9 @@ impl Tuios for FakeTuios {
                         let pane = uuid::Uuid::new_v4().to_string();
                         let tab = args[args.iter().position(|arg| *arg == "--workspace").unwrap() + 1];
                         session.windows.push((pane.clone(), tab.parse().unwrap()));
+                        if self.loses_prompt {
+                            bail!("{}", json!({"window_id": pane, "prompt_status": "stalled"}));
+                        }
                         json!({"window_id": pane, "prompt_status": "sent"})
                     }
                     "close-window" => {
@@ -278,6 +282,17 @@ fn a_worker_is_registered_even_when_the_layout_cannot_be_fixed() {
 fn a_request_with_an_owner_is_not_started_twice() {
     let (desk, tuios) = (Desk::new(), FakeTuios::default());
     desk.spin(&tuios, &[]).unwrap();
+    assert!(desk.spin(&tuios, &[]).unwrap_err().to_string().contains("already has an owner"));
+    assert_eq!(tuios.started().len(), 1);
+}
+
+#[test]
+fn a_pane_that_missed_its_brief_still_gets_an_owner() {
+    let tuios = FakeTuios { loses_prompt: true, ..FakeTuios::default() };
+    let desk = Desk::new();
+    let error = desk.spin(&tuios, &[]).unwrap_err().to_string();
+    assert!(error.contains("may not have arrived"), "{error}");
+    assert!(desk.request().pane.is_some());
     assert!(desk.spin(&tuios, &[]).unwrap_err().to_string().contains("already has an owner"));
     assert_eq!(tuios.started().len(), 1);
 }

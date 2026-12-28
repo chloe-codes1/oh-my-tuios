@@ -88,7 +88,7 @@ impl Agent {
 
     pub(super) fn login(self) -> &'static str {
         match self {
-            Self::Claude => "claude auth login",
+            Self::Claude => "claude, then answer its first questions",
             Self::Codex => "codex login",
             Self::Cursor => "cursor-agent login",
             Self::Copilot => "copilot login",

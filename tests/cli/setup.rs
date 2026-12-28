@@ -185,6 +185,8 @@ fn uninstall_gives_back_the_files_you_had() {
     let mut after = mac.files();
     assert!(after.remove(&mac.path(".config/oh-my-tuios/config.json")).is_some(), "the settings stay");
     assert_eq!(after, before);
+    assert!(!mac.path(".claude/skills/spin").exists(), "a skill leaves no empty folder");
+    assert!(mac.path(".agents/skills/handoff").is_dir());
 }
 
 #[test]
