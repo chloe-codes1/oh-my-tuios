@@ -72,7 +72,7 @@ pub(crate) struct Pull {
 pub(crate) fn waiting() -> Result<Vec<Pull>> {
     let mut command = Command::new("gh");
     command.args(["api", "graphql", "-f", &format!("query={QUERY}")]);
-    let answer = tuios::output(command, Some(Duration::from_secs(30)))?;
+    let answer = tuios::output(command, Some(Duration::from_secs(10)))?;
     let Data { viewer, mine, asked } =
         serde_json::from_str::<Answer>(&answer).context("unexpected answer from gh")?.data;
     let mine = mine.nodes.into_iter().filter_map(|pull| {

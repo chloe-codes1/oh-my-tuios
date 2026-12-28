@@ -222,7 +222,8 @@ impl Spin<'_> {
             args.extend(["--env", variable]);
         }
         args.extend(["--workspace", &workspace, "--prompt", &prompt, "--json"]);
-        let rule = config::read_rule(command);
+        let brief = self.options.brief.as_ref().map(|brief| brief.canonicalize()).transpose()?;
+        let rule = config::read_rule(command, brief.as_deref());
         if let Some(rule) = &rule {
             args.extend(["--", rule]);
         }

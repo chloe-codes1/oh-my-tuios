@@ -10,7 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- A Claude boss or worker reads its instructions in `~/.config/oh-my-tuios` without asking. It still asks before it changes them.
+- A Claude boss or worker reads its instructions in `~/.config/oh-my-tuios` and its brief without asking. It still asks before it changes them.
+- `omt setup` no longer stops on a second question from Homebrew. With `--yes` it had stopped for good.
 
 ## [0.1.1] - 2026-12-25
 

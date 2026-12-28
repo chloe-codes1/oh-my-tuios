@@ -336,7 +336,8 @@ fn setup_installs_only_the_programs_that_are_missing() {
     fs::remove_file(&tuios).unwrap();
     let tuios = tuios.display();
     let script = format!(
-        r#"case "$*" in "list "*) exit 1;; "install tuios") printf '#!/bin/sh\n' > '{tuios}'; chmod +x '{tuios}';; esac"#
+        r#"[ -n "$HOMEBREW_NO_ASK" ] || [ "$1" = list ] || exit 1
+case "$*" in "list "*) exit 1;; "install tuios") printf '#!/bin/sh\n' > '{tuios}'; chmod +x '{tuios}';; esac"#
     );
     mac.home.tool("brew", &script);
     mac.ok(&["setup", "--yes", "--user", "Alex"]);

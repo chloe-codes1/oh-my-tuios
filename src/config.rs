@@ -1,4 +1,7 @@
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use clap::ValueEnum;
@@ -180,9 +183,10 @@ impl Settings {
 }
 
 /// Claude asks before it reads outside its workspace, and `--add-dir` would let it change the files too.
-pub(crate) fn read_rule(command: &str) -> Option<String> {
+pub(crate) fn read_rule(command: &str, brief: Option<&Path>) -> Option<String> {
     let is_claude = command.split_whitespace().next() == Some(Agent::Claude.program());
-    is_claude.then(|| format!("--allowedTools=Read(/{}/**)", folder().display()))
+    let brief = brief.map(|path| format!(",Read(/{})", path.display())).unwrap_or_default();
+    is_claude.then(|| format!("--allowedTools=Read(/{}/**){brief}", folder().display()))
 }
 
 pub(crate) fn home() -> PathBuf {

@@ -56,7 +56,10 @@ impl Guide {
 
     fn run(&self, command: &[&str]) -> Result<()> {
         println!("  $ {}", command.join(" "));
-        if !self.dry_run && !Command::new(command[0]).args(&command[1..]).status()?.success() {
+        // Homebrew would ask again what the person has just answered.
+        let mut program = Command::new(command[0]);
+        program.args(&command[1..]).env("HOMEBREW_NO_ASK", "1");
+        if !self.dry_run && !program.status()?.success() {
             bail!("That command failed. Fix it, then run omt setup again. It remembers your answers.");
         }
         Ok(())
@@ -212,7 +215,7 @@ pub(crate) fn open_boss(settings: &Settings, tuios: &dyn Tuios) -> Result<()> {
         None => {
             let prompt = format!("You are the boss. Read {}, then say in one line that you are ready.", flow.display());
             let workspace = settings.workspace.display().to_string();
-            let rule = config::read_rule(agent);
+            let rule = config::read_rule(agent, None);
             let mut args =
                 vec!["start-agent", agent, "-s", &session, "--name", &name, "--cwd", &workspace, "--prompt", &prompt];
             if let Some(rule) = &rule {
