@@ -530,6 +530,20 @@ fn the_boss_starts_with_the_permissions_you_chose() {
 }
 
 #[test]
+fn a_claude_boss_may_read_its_instructions_but_not_change_them() {
+    let mac = Mac::new();
+    mac.ok(&["install"]);
+    mac.ok(&["boss"]);
+    let calls = mac.home.calls();
+    assert!(calls.contains(" -- --allowedTools=Read(//") && calls.contains("/.config/oh-my-tuios/**)"), "{calls}");
+    assert!(!calls.contains("--add-dir"), "{calls}");
+    fs::remove_file(mac.home.log()).unwrap();
+    mac.ok(&["install", "--agents", "codex"]);
+    mac.ok(&["boss"]);
+    assert!(!mac.home.calls().contains("--allowedTools"), "only Claude has this option");
+}
+
+#[test]
 #[cfg(target_os = "macos")]
 fn setup_widens_the_boss_only_after_a_yes() {
     for (answer, command) in [("", Value::Null), ("y", json!("claude --permission-mode acceptEdits"))] {

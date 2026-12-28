@@ -222,6 +222,10 @@ impl Spin<'_> {
             args.extend(["--env", variable]);
         }
         args.extend(["--workspace", &workspace, "--prompt", &prompt, "--json"]);
+        let rule = config::read_rule(command);
+        if let Some(rule) = &rule {
+            args.extend(["--", rule]);
+        }
         serde_json::from_str(&self.tuios.run(&args)?).context("unexpected answer from tuios start-agent")
     }
 

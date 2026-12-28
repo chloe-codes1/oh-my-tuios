@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- A Claude boss or worker reads its instructions in `~/.config/oh-my-tuios` without asking. It still asks before it changes them.
+
 ## [0.1.1] - 2026-12-25
 
 ### Changed

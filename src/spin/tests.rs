@@ -284,16 +284,19 @@ fn a_request_with_an_owner_is_not_started_twice() {
 
 #[test]
 fn one_request_can_use_another_agent() {
-    for (args, command) in [
-        (&[][..], "claude --model opus"),
-        (&["--agent", "claude"], "claude --model opus"),
-        (&["--agent", "codex"], "codex --approve-for-me"),
-        (&["--agent", "cursor"], "cursor-agent"),
+    for (args, command, has_read_rule) in [
+        (&[][..], "claude --model opus", true),
+        (&["--agent", "claude"], "claude --model opus", true),
+        (&["--agent", "codex"], "codex --approve-for-me", false),
+        (&["--agent", "cursor"], "cursor-agent", false),
     ] {
         let (mut desk, tuios) = (Desk::new(), FakeTuios::default());
         desk.settings.agent_command = "claude --model opus".to_owned();
         desk.spin(&tuios, args).unwrap();
         assert!(tuios.called(&["start-agent", "-s", "requests", command, "--name"]).is_some(), "{args:?}");
+        let calls = tuios.calls.borrow();
+        let start = calls.iter().find(|call| call[0] == "start-agent").unwrap();
+        assert_eq!(start.last().unwrap().starts_with("--allowedTools=Read("), has_read_rule, "{start:?}");
     }
 }
 
