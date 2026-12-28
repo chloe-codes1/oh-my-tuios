@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-28
+
 ### Added
 
 - `omt install --pr-watch` tells the boss when a pull request on GitHub needs you: a new comment or review on yours, or a request for your review. It only reads.
