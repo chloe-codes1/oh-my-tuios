@@ -243,6 +243,17 @@ fn your_choice_about_codex_updates_is_respected() {
 }
 
 #[test]
+fn only_our_line_leaves_with_the_old_codex_block() {
+    let mac = Mac::new();
+    mac.ok(&["install", "agents", "--agents", "codex"]);
+    let yours = "[profiles.quiet]\ncheck_for_update_on_startup = false\n";
+    let block = "# >>> oh-my-tuios >>>\ncheck_for_update_on_startup = false\n# <<< oh-my-tuios <<<\n";
+    mac.write(".codex/config.toml", &format!("{block}{yours}"));
+    mac.ok(&["uninstall"]);
+    assert_eq!(mac.read(".codex/config.toml"), yours);
+}
+
+#[test]
 fn only_missing_plugins_are_added() {
     let mac = Mac::new();
     mac.write(".claude/settings.json", r#"{"enabledPlugins": {"pstack@cursor-plugins": true}}"#);

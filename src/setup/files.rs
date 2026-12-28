@@ -287,11 +287,14 @@ pub(super) fn without_block(path: &Path, text: &str) -> Option<String> {
     if matches!(marks, Marks::Toml) {
         // Up to 0.1.1 this was a block, which can hold settings of the user by now.
         let block = text.contains(start);
-        let is_ours = |line: &str| {
+        // The first one is ours. A later one is in a table of the user, because TOML allows a key only once.
+        let ours = text.lines().position(|line| block && line.trim_end() == "check_for_update_on_startup = false");
+        let is_ours = |index: usize, line: &str| {
             let line = line.trim_end();
-            line.ends_with(TOML_MARK) || block && [start, end, "check_for_update_on_startup = false"].contains(&line)
+            line.ends_with(TOML_MARK) || block && [start, end].contains(&line) || ours == Some(index)
         };
-        let rest: String = text.split_inclusive('\n').filter(|line| !is_ours(line)).collect();
+        let lines = text.split_inclusive('\n').enumerate();
+        let rest: String = lines.filter(|(index, line)| !is_ours(*index, line)).map(|(_, line)| line).collect();
         return (rest != text).then_some(rest);
     }
     let (before, rest) = text.split_once(start)?;

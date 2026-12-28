@@ -4,11 +4,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Fixed
-
-- OpenCode gets its first instructions when it starts, as a boss or as a worker. They were typed into it, and were sometimes lost.
-- `omt spin` checks that the agent begins to work, and says so when it does not. This needs the `agents` module.
-
 ## [0.1.2] - 2026-12-28
 
 ### Added
@@ -17,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- OpenCode gets its first instructions when it starts, as a boss or as a worker. They were typed into it, and were sometimes lost.
+- `omt spin` checks that the agent begins to work, and says so when it does not. This needs the `agents` module.
 - A Claude boss or worker reads its instructions in `~/.config/oh-my-tuios` and its brief without asking. It still asks before it changes them.
 - `omt setup` no longer stops on a second question from Homebrew. With `--yes` it had stopped for good.
 - An agent that `omt setup` has just installed gets its tuios integration. It had failed for every agent but Claude Code, so tuios could not see when they rest. If you set up a new Mac before, run `omt install`.
