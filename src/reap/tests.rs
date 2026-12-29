@@ -82,14 +82,7 @@ impl Floor {
     }
 
     fn request(&self, pane: &PaneId, progress: Progress) {
-        let add = Action::Add {
-            ask: "Ask".to_owned(),
-            title: None,
-            title_local: None,
-            requester: String::new(),
-            due: String::new(),
-            next_action: String::new(),
-        };
+        let add = Action::add("Ask".to_owned());
         let Some(Change::Add { id, .. }) = self.record(add) else { panic!("no request") };
         let session = "work".to_owned();
         self.record(Action::Assign { id: id.clone(), session: session.clone(), pane: pane.clone(), parent: None });

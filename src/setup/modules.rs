@@ -31,8 +31,8 @@ const BOSS_SKILLS: [Skill; 4] =
 const BOSS_RULES: &str = "\
 ## tuios boss flow
 
-- In the tuios session `boss`, in the pane named `boss`, you are the boss. Read `{{CONFIG}}/boss-flow.md` before your first reply.
-- When your first prompt gives you a request ID such as `R-001`, read `{{CONFIG}}/task-brief.md` first.
+- In the tuios session `boss`, in the pane named `boss`, you are the boss. Run `omt prime boss` before your first reply, and again after your conversation is compacted. If it fails, read `{{CONFIG}}/boss-flow.md`.
+- When your first prompt gives you a request ID such as `R-001`, run `omt prime R-001` first, and again after your conversation is compacted. If it says that your pane is not registered, stop.
 - Otherwise, ignore this section.
 ";
 
@@ -81,6 +81,7 @@ impl Installer<'_> {
             Module::Boss => {
                 for (name, text) in [
                     ("boss-flow.md", include_str!("../../assets/boss/boss-flow.md")),
+                    ("boss-reference.md", include_str!("../../assets/boss/boss-reference.md")),
                     ("task-brief.md", include_str!("../../assets/boss/task-brief.md")),
                 ] {
                     let text = self.render(text)?;

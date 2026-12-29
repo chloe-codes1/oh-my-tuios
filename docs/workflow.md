@@ -17,6 +17,8 @@ Quick questions do not need a request. Register work when an agent promises an o
 omt spin R-001 --cwd ~/code/app --brief brief.md
 ```
 
+`omt spin --ask "Fix the flaky login test" --brief brief.md` does both steps at once.
+
 This opens a task boss in an empty tab of the `requests` session and records it as the owner. Other placements:
 
 | Option | Where the work goes |
@@ -55,6 +57,8 @@ omt board
 ```
 
 This shows all of it live. Move to a request to see its workers and steps.
+
+Agents that work on no request are listed under **Not In The Ledger**. Press Enter to look at one, or `a` to register it. Agents that another agent opened are left out.
 
 ## 4. Report, deliver, see
 

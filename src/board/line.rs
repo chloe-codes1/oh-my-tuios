@@ -1,5 +1,5 @@
 use super::text::{cells, prefix};
-use crate::ledger::Place;
+use crate::ledger::{PaneId, Place};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Group {
@@ -57,11 +57,13 @@ pub(super) struct Span {
 pub(super) enum Key {
     Request(String),
     Worker { request: String, name: String },
+    Untracked(PaneId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Row {
     pub(super) key: Key,
+    /// Empty for an agent that works on no request, like `family`.
     pub(super) request: String,
     /// The top request that expands and folds together with this row.
     pub(super) family: String,

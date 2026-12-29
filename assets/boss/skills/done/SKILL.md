@@ -5,7 +5,7 @@ argument-hint: "request ID"
 disable-model-invocation: true
 ---
 
-Read ~/.config/oh-my-tuios/boss-flow.md. Resolve this request: $ARGUMENTS (if this is empty or a placeholder, use the user's message)
+Follow the boss flow. If it is not in your conversation yet, run `omt prime boss`. Read "Cleaning up" in ~/.config/oh-my-tuios/boss-reference.md. Resolve this request: $ARGUMENTS (if this is empty or a placeholder, use the user's message)
 
 ## PR verification
 

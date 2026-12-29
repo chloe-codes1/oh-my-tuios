@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, fs, os::unix::fs::PermissionsExt, path::PathBuf
 use serde_json::{Value, json as value};
 use uuid::Uuid;
 
-use crate::home::{Home, json, succeed};
+use crate::home::{Home, json, succeed, text};
 
 struct Ledger {
     home: Home,
@@ -325,4 +325,69 @@ fn a_file_that_is_not_a_ledger_is_left_alone() {
         assert_eq!(fs::metadata(&notes).unwrap().permissions().mode() & 0o777, 0o644);
         assert_eq!(fs::read_to_string(&notes).unwrap(), text);
     }
+}
+
+#[test]
+fn a_request_can_be_added_with_its_owner() {
+    let ledger = Ledger::new();
+    let own = pane();
+    for _ in 0..2 {
+        ledger.ok(&["add", "Watch the release", "--session", "boss", "--pane", &own]);
+    }
+    let request = ledger.show("R-002");
+    assert_eq!((request["session"].as_str(), request["pane"].as_str()), (Some("boss"), Some(own.as_str())));
+    ledger.refused(&["add", "Half an owner", "--session", "boss"]);
+}
+
+#[test]
+fn an_error_names_what_would_work() {
+    let ledger = Ledger::new();
+    ledger.ok(&["add", "Fix the login"]);
+    let says = |args: &[&str], hint: &str| {
+        let output = ledger.ask(args);
+        assert!(!output.status.success() && text(&output).contains(hint), "{args:?}: {}", text(&output));
+    };
+    says(&["show", "R-009"], "Open requests: R-001");
+    says(&["deliver", "R-001"], "omt request report R-001");
+    says(&["step", "R-001", "done", "s4"], "Its steps: none");
+    ledger.ok(&["report", "R-001", "--summary", "Fixed", "--evidence", "log"]);
+    says(&["seen", "R-001"], "omt request deliver R-001");
+}
+
+#[test]
+fn every_request_option_is_explained() {
+    let ledger = Ledger::new();
+    for command in ["add", "assign", "update", "cancel", "snooze", "report", "worker"] {
+        let help = ledger.ok(&[command, "--help"]);
+        let bare: Vec<&str> =
+            help.lines().filter(|line| line.trim().starts_with("--") && line.ends_with('>')).collect();
+        assert!(bare.is_empty(), "{command}: {bare:?}");
+    }
+}
+
+#[test]
+fn prime_gives_each_role_its_rules_and_its_request() {
+    let ledger = Ledger::new();
+    let prime = |role: &str, pane: &str| {
+        let mut command = ledger.home.omt();
+        command.env("TUIOS_SESSION", "work").env("TUIOS_PANE_ID", pane).args(["prime", role]).output().unwrap()
+    };
+    assert!(text(&prime("boss", "")).contains("omt install boss"));
+    succeed(&ledger.home.run(&["install", "boss", "--agents", "claude"]));
+    ledger.ok(&["add", "Fix the login"]);
+    let (owner, helper) = (pane(), pane());
+    ledger.ok(&["assign", "R-001", "--session", "work", "--pane", &owner]);
+    ledger.ok(&["worker", "R-001", "--name", "checks", "--session", "work", "--pane", &helper, "--progress", "x"]);
+    let before = ledger.bytes();
+    let boss = succeed(&prime("boss", &owner));
+    assert!(boss.contains("# Boss request flow") && boss.contains("Open requests: 1"), "{boss}");
+    let task = succeed(&prime("R-001", &owner));
+    assert!(
+        task.contains("## Task boss") && !task.contains("## Worker") && task.contains("ask: Fix the login"),
+        "{task}"
+    );
+    let worker = succeed(&prime("R-001", &helper));
+    assert!(worker.contains("## Worker") && !worker.contains("## Task boss"), "{worker}");
+    assert!(text(&prime("R-009", &owner)).contains("Open requests: R-001"));
+    assert_eq!(ledger.bytes(), before, "prime only reads");
 }

@@ -6,6 +6,7 @@ mod line;
 mod screen;
 mod text;
 mod tree;
+mod untracked;
 
 #[cfg(test)]
 mod tests;
@@ -20,10 +21,11 @@ use crate::{
     config::Settings,
     ledger::{Request, Status, Store},
     time::{self, When},
-    tuios::{self, LivePanes, Tuios},
+    tuios::{self, Agent, LivePanes, Tuios},
 };
 
 pub(crate) use digest::digest;
+pub(crate) use untracked::untracked;
 
 #[derive(Debug, Args)]
 pub(crate) struct Options {
@@ -35,7 +37,7 @@ pub(crate) struct Options {
     all: bool,
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub(crate) struct DigestOptions {
     /// Only requests owned or worked on in this session
     #[arg(long)]
@@ -45,18 +47,22 @@ pub(crate) struct DigestOptions {
 struct Snapshot {
     requests: Vec<Request>,
     live: Option<LivePanes>,
+    untracked: Vec<Agent>,
     now: ZonedDateTime,
 }
 
 impl Snapshot {
     fn take(store: &Store, tuios: &dyn Tuios, settings: &Settings, session: Option<&str>) -> Result<Self> {
         let mut requests = store.read()?.into_requests();
+        let live = tuios::live_panes(tuios).ok();
+        let mut untracked = live.as_ref().map(|live| untracked(&requests, live)).unwrap_or_default();
         if let Some(session) = session {
+            untracked.retain(|agent| agent.session == session);
             requests.retain(|request| {
                 request.session == session || request.workers.iter().any(|worker| worker.session == session)
             });
         }
-        Ok(Self { requests, live: tuios::live_panes(tuios).ok(), now: time::now(&settings.zone)? })
+        Ok(Self { requests, live, untracked, now: time::now(&settings.zone)? })
     }
 }
 
@@ -67,7 +73,12 @@ pub(crate) fn show(options: &Options, settings: &Settings, store: &Store, tuios:
         return Ok(());
     }
     let view = dashboard::View { user: settings.user_name.to_lowercase(), history: options.all };
-    screen::run(view, tuios, || Snapshot::take(store, tuios, settings, options.session.as_deref()))
+    screen::run(
+        view,
+        tuios,
+        || Snapshot::take(store, tuios, settings, options.session.as_deref()),
+        |place| untracked::register(place, store, tuios, settings),
+    )
 }
 
 pub(crate) fn print_digest(
@@ -77,7 +88,7 @@ pub(crate) fn print_digest(
     tuios: &dyn Tuios,
 ) -> Result<()> {
     let snapshot = Snapshot::take(store, tuios, settings, options.session.as_deref())?;
-    println!("{}", digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.now).join("\n"));
+    println!("{}", digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.untracked, &snapshot.now).join("\n"));
     Ok(())
 }
 

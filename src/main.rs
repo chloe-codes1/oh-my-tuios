@@ -5,6 +5,7 @@ mod config;
 mod ledger;
 mod lock;
 mod notify;
+mod prime;
 mod pulls;
 mod reap;
 mod request;
@@ -50,6 +51,8 @@ enum Command {
     Digest(board::DigestOptions),
     /// Mail the boss what is due
     Notify(notify::Options),
+    /// Print what an agent needs to begin: its rules and where things stand
+    Prime(prime::Options),
     /// Give a request to an agent in its own pane
     Spin(spin::Options),
     /// Report the panes of finished requests, or close them
@@ -90,6 +93,7 @@ fn main() -> Result<()> {
         Command::Board(options) => board::show(&options, &Settings::load()?, &store, &within(5)),
         Command::Digest(options) => board::print_digest(&options, &Settings::load()?, &store, &within(5)),
         Command::Notify(options) => notify::run(&options, &Settings::load()?, &store, &within(30)),
+        Command::Prime(options) => prime::run(&options, &Settings::load()?, &store, &within(5)),
         Command::Spin(options) => spin::run(&options, &Settings::load()?, &store, &Tuios::new()),
         Command::Reap(options) => reap::run(&options, &Settings::load()?, &store, &within(30)),
         Command::Hook { hook: Hook::CodexGuard } => setup::codex_guard(),

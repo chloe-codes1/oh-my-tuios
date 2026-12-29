@@ -130,14 +130,11 @@ impl Desk {
         let store = Store::new(folder.path().join("requests.jsonl"));
         let choices = Choices { workspace: Some("/work".to_owned()), ..Choices::default() };
         let desk = Self { folder, store, settings: Settings::resolve(choices).unwrap() };
-        desk.record(Action::Add {
-            ask: "Review a PR with a very long name".to_owned(),
-            title: Some("Review a PR".to_owned()),
-            title_local: None,
-            requester: String::new(),
-            due: String::new(),
-            next_action: String::new(),
-        });
+        let mut add = Action::add("Review a PR with a very long name".to_owned());
+        if let Action::Add { title, .. } = &mut add {
+            *title = Some("Review a PR".to_owned());
+        }
+        desk.record(add);
         desk
     }
 
@@ -153,11 +150,13 @@ impl Desk {
 
     fn spin(&self, tuios: &FakeTuios, args: &[&str]) -> Result<()> {
         let brief = self.folder.path().join("brief.md").display().to_string();
-        let args = ["spin", "R-001"].iter().chain(args).map(|arg| if *arg == "BRIEF" { &brief } else { *arg });
+        let id = if args.contains(&"--ask") { &["spin"][..] } else { &["spin", "R-001"] };
+        let args = id.iter().chain(args).map(|arg| if *arg == "BRIEF" { &brief } else { *arg });
         let options = Line::try_parse_from(args)?.options;
         let template = self.folder.path().join("brief.md");
-        let patience = Duration::ZERO;
-        Spin { options: &options, settings: &self.settings, store: &self.store, tuios, template, patience }.run()
+        let mut spin = Spin::new(&options, &self.settings, &self.store, tuios, &template)?;
+        spin.patience = Duration::ZERO;
+        spin.run()
     }
 
     fn request(&self) -> Request {
@@ -337,6 +336,34 @@ fn opencode_gets_its_brief_as_an_option() {
         assert_eq!(place("--no-wait").is_some(), is_option, "waiting would last until the work is done");
         assert!(place("--").is_none_or(|end| place("--json").unwrap() < end), "{start:?}");
     }
+}
+
+#[test]
+fn one_command_registers_and_starts_a_request() {
+    let (desk, tuios) = (Desk::new(), FakeTuios::default());
+    desk.spin(&tuios, &["--ask", "Fix the login", "--title", "Login", "--requester", "Alex"]).unwrap();
+    let ledger = desk.store.read().unwrap();
+    let request = ledger.get(&RequestId::new("R-002")).unwrap();
+    assert_eq!(
+        (request.ask.as_str(), request.title.as_str(), request.requester.as_str()),
+        ("Fix the login", "Login", "Alex")
+    );
+    assert!(request.pane.is_some());
+    assert!(tuios.called(&["set-workspace-name", "-s", "requests", "1", "R-002 Login"]).is_some());
+}
+
+#[test]
+fn a_new_request_that_could_not_start_says_how_to_go_on() {
+    let (desk, tuios) = (Desk::new(), FakeTuios::default());
+    let error = desk.spin(&tuios, &["--ask", "Fix the login", "--session", "missing"]).unwrap_err().to_string();
+    assert!(error.contains("omt spin R-002"), "{error}");
+    let lost = FakeTuios { loses_prompt: true, ..FakeTuios::default() };
+    let error = desk.spin(&lost, &["--ask", "Fix the logout"]).unwrap_err().to_string();
+    assert!(error.contains("may not have arrived") && !error.contains("omt spin"), "it has an owner: {error}");
+    let count = || desk.store.read().unwrap().requests().count();
+    let before = count();
+    assert!(desk.spin(&tuios, &["--ask", "x", "--brief", "/missing"]).is_err());
+    assert_eq!(count(), before, "a wrong option registers nothing");
 }
 
 #[test]

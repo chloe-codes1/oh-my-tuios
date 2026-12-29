@@ -1,12 +1,17 @@
 use jiff::ZonedDateTime;
 
-use super::{Signal, signals, text::clean};
+use super::{Signal, signals, text::clean, untracked::label};
 use crate::{
     ledger::{Request, Status, short},
-    tuios::LivePanes,
+    tuios::{Agent, LivePanes},
 };
 
-pub(crate) fn digest(requests: &[Request], live: Option<&LivePanes>, now: &ZonedDateTime) -> Vec<String> {
+pub(crate) fn digest(
+    requests: &[Request],
+    live: Option<&LivePanes>,
+    untracked: &[Agent],
+    now: &ZonedDateTime,
+) -> Vec<String> {
     let open: Vec<&Request> = requests.iter().filter(|request| request.status != Status::Done).collect();
     let mut lines = vec![format!("Open requests: {}", open.len())];
     if live.is_none() && open.iter().any(|request| request.place().is_some()) {
@@ -23,6 +28,11 @@ pub(crate) fn digest(requests: &[Request], live: Option<&LivePanes>, now: &Zoned
         .collect();
     items.sort_by_key(|(signal, _)| *signal);
     lines.extend(items.into_iter().map(|(_, text)| text));
+    if !untracked.is_empty() {
+        let names: Vec<String> =
+            untracked.iter().map(|agent| format!("{}/{}", clean(&agent.session), label(agent))).collect();
+        lines.push(format!("Not in the ledger: {} | Register: press a on the board, or /adopt", names.join(", ")));
+    }
     lines
 }
 

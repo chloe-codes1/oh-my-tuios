@@ -20,7 +20,7 @@ use crate::{
     config::{self, Agent, Module, Settings},
     ledger::{Ledger, PaneId, Request, RequestId, Status, Store},
     lock,
-    request::{self, Action, OptionalPane, pane_id},
+    request::{self, Action, OptionalPane, nonempty, pane_id},
     time,
     tuios::{self, Tuios},
 };
@@ -30,7 +30,23 @@ const TAB_TITLE: usize = 16;
 
 #[derive(Debug, Args)]
 pub(crate) struct Options {
-    id: RequestId,
+    #[arg(required_unless_present = "ask")]
+    id: Option<RequestId>,
+    /// Register this as a new request first, in the words of the person who asked
+    #[arg(long, value_name = "TEXT", value_parser = nonempty, conflicts_with_all = ["id", "worker"])]
+    ask: Option<String>,
+    /// A short title for the new request
+    #[arg(long, requires = "ask")]
+    title: Option<String>,
+    /// The title of the new request in your language
+    #[arg(long, requires = "ask")]
+    title_local: Option<String>,
+    /// Who asked for the new request
+    #[arg(long, requires = "ask")]
+    requester: Option<String>,
+    /// The next concrete step of the new request
+    #[arg(long, requires = "ask")]
+    next_action: Option<String>,
     /// Use this existing session
     #[arg(long)]
     session: Option<String>,
@@ -74,28 +90,64 @@ struct Started {
 }
 
 struct Spin<'run> {
+    id: RequestId,
     options: &'run Options,
     settings: &'run Settings,
     store: &'run Store,
     tuios: &'run dyn Tuios,
-    template: PathBuf,
     /// How long an agent may take to begin
     patience: Duration,
 }
 
 pub(crate) fn run(options: &Options, settings: &Settings, store: &Store, tuios: &dyn Tuios) -> Result<()> {
     let template = config::folder().join("task-brief.md");
-    Spin { options, settings, store, tuios, template, patience: Duration::from_secs(60) }.run()
+    Spin::new(options, settings, store, tuios, &template)?.run()
 }
 
-impl Spin<'_> {
-    fn run(&self) -> Result<()> {
-        let Options { id, brief, .. } = self.options;
-        for file in std::iter::once(&self.template).chain(brief) {
+/// Returns the request to start, and registers it when it is new.
+fn request_for(options: &Options, settings: &Settings, store: &Store) -> Result<RequestId> {
+    let Some(ask) = &options.ask else { return options.id.clone().context("a request ID is required") };
+    let mut action = Action::add(ask.clone());
+    if let Action::Add { title, title_local, requester, next_action, .. } = &mut action {
+        title.clone_from(&options.title);
+        title_local.clone_from(&options.title_local);
+        *requester = options.requester.clone().unwrap_or_default();
+        *next_action = options.next_action.clone().unwrap_or_default();
+    }
+    let id = request::register(action, store, &settings.zone)?;
+    println!("{id}");
+    Ok(id)
+}
+
+impl<'run> Spin<'run> {
+    fn new(
+        options: &'run Options,
+        settings: &'run Settings,
+        store: &'run Store,
+        tuios: &'run dyn Tuios,
+        template: &Path,
+    ) -> Result<Self> {
+        for file in std::iter::once(template).chain(options.brief.as_deref()) {
             if !file.is_file() {
                 bail!("{} is missing", file.display());
             }
         }
+        let id = request_for(options, settings, store)?;
+        Ok(Self { id, options, settings, store, tuios, patience: Duration::from_secs(60) })
+    }
+
+    fn run(&self) -> Result<()> {
+        let started = self.start_and_register();
+        let is_waiting =
+            || self.store.read().is_ok_and(|ledger| ledger.get(&self.id).is_some_and(|it| it.pane.is_none()));
+        if self.options.ask.is_some() && started.is_err() && is_waiting() {
+            return started.with_context(|| format!("{0} is registered. Start it with: omt spin {0}", self.id));
+        }
+        started
+    }
+
+    fn start_and_register(&self) -> Result<()> {
+        let id = &self.id;
         let ledger = self.store.read()?;
         self.assignable(&ledger)?;
         // Read again under the lock, so that two bosses cannot both start the request.
@@ -161,7 +213,7 @@ impl Spin<'_> {
 
     fn assignable<'ledger>(&self, ledger: &'ledger Ledger) -> Result<&'ledger Request> {
         let request = ledger
-            .get(&self.options.id)
+            .get(&self.id)
             .filter(|request| request.status != Status::Done)
             .context("Choose an open request from omt request list.")?;
         let reuses = self.options.reuse_pane.is_some();
@@ -228,7 +280,8 @@ impl Spin<'_> {
     }
 
     fn start_agent(&self, tab: &Tab) -> Result<Started> {
-        let Options { id, cwd, worker, .. } = self.options;
+        let Options { cwd, worker, .. } = self.options;
+        let id = &self.id;
         let command = self.command();
         let cwd = cwd.canonicalize().with_context(|| format!("opening {}", cwd.display()))?;
         let cwd = cwd.to_str().context("the folder name must be UTF-8")?;
@@ -236,10 +289,7 @@ impl Spin<'_> {
         let workspace = tab.workspace.to_string();
         let request_variable = format!("BOSS_REQUEST_ID={id}");
         let ledger_variable = self.store.custom_path().map(|path| format!("BOSS_LEDGER={}", path.display()));
-        let mut prompt = format!(
-            "{} Verify this pane is registered before starting the assignment. Allow a few seconds for registration.",
-            self.assignment()?
-        );
+        let mut prompt = self.assignment()?;
         if let Some(path) = self.store.custom_path() {
             prompt.push_str(&format!(" Use the ledger at {} for every omt request command.", path.display()));
         }
@@ -260,11 +310,10 @@ impl Spin<'_> {
     }
 
     fn assignment(&self) -> Result<String> {
-        let id = &self.options.id;
+        let id = &self.id;
         let mut text = format!(
-            "You are the {} for request {id}. Read {} and run omt request show {id} for the original ask.",
-            self.role(),
-            self.template.display()
+            "You are the {} for request {id}. First run omt prime {id}: it prints your rules and the original ask.",
+            self.role()
         );
         if let Some(brief) = &self.options.brief {
             text.push_str(&format!(" Read your assignment in {}.", brief.canonicalize()?.display()));
@@ -273,7 +322,7 @@ impl Spin<'_> {
     }
 
     fn register(&self, session: String, pane: PaneId) -> Result<()> {
-        let id = self.options.id.clone();
+        let id = self.id.clone();
         let action = match &self.options.worker {
             Some(name) => Action::Worker {
                 id,
@@ -292,7 +341,7 @@ impl Spin<'_> {
 
     /// Waiting for a busy agent takes time, so a temporary pane sends the prompt.
     fn hand_over(&self, session: &str, pane: &PaneId) -> Result<()> {
-        let id = &self.options.id;
+        let id = &self.id;
         let omt = env::current_exe()?;
         let ledger = self.store.path().canonicalize()?;
         let prompt = self.assignment()?;

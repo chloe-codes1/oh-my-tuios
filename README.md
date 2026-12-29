@@ -124,6 +124,7 @@ The same parts make a small [software factory](docs/factory.md): agree, plan, bu
 | `omt boss` | Open the boss session |
 | `omt request` | Read and write the request ledger |
 | `omt spin` | Give a request to an agent in its own pane |
+| `omt prime` | Print what an agent needs to begin: its rules and where things stand |
 | `omt board`, `omt digest` | See every request, or only what needs you today |
 | `omt reap` | Report the panes of finished requests, or close them |
 | `omt uninstall [MODULE...]` | Undo the changes, all of them or one module |
