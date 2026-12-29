@@ -1,0 +1,33 @@
+name: pull-request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+concurrency:
+  group: pull-request-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      # The title becomes the commit on main, a line of the changelog and the next version.
+      - run: |
+          grep -qE '^(feat|fix|perf|refactor|docs|test|ci|build|chore|revert)(\([a-z-]+\))?!?: .+' <<< "$TITLE" ||
+            { echo "::error::Write the title as 'fix: what changes for the user'."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - if: github.event.pull_request.user.type != 'Bot'
+        run: scripts/check-description.sh "$TITLE" <<< "$BODY"
+      - run: |
+          [[ $TITLE =~ ^fix[:\(!] ]] || exit 0
+          if reason=$(grep -m1 -oP '^No failing test: \K.*\w.*' <<< "$BODY"); then
+            echo "::warning::No failing test: $reason"
+            exit 0
+          fi
+          rustup toolchain install stable --profile minimal && rustup default stable
+          scripts/fails-before.sh HEAD^1

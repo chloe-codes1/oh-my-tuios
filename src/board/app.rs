@@ -22,6 +22,7 @@ pub(super) enum Input {
     Details,
     Evidence,
     Refresh,
+    Register,
     Escape,
     Quit,
     Pointer { column: usize, line: usize, pressed: bool },
@@ -32,6 +33,7 @@ pub(super) enum Effect {
     None,
     Refresh,
     Open(Place),
+    Register(Place),
     Quit,
 }
 
@@ -181,6 +183,7 @@ impl App {
             Input::Space => self.toggle_pin(),
             Input::Details => self.show_details(),
             Input::Enter => return self.open(),
+            Input::Register => return self.register(),
             Input::Pointer { column, line, pressed } => return self.point(column, line, pressed),
             Input::PageUp | Input::PageDown | Input::Evidence | Input::Escape => {}
         }
@@ -199,7 +202,7 @@ impl App {
             Input::Up => detail.top = detail.top.saturating_sub(1),
             Input::PageDown | Input::Space => detail.top += page,
             Input::PageUp => detail.top = detail.top.saturating_sub(page),
-            Input::Refresh | Input::Pointer { .. } => {}
+            Input::Refresh | Input::Register | Input::Pointer { .. } => {}
         }
         detail.top = detail.top.min(self.detail_lines(&detail).len().saturating_sub(page));
         self.detail = Some(detail);
@@ -220,7 +223,8 @@ impl App {
     }
 
     fn toggle_pin(&mut self) {
-        let Some(family) = self.selected_row().map(|row| row.family.clone()) else { return };
+        let family = self.selected_row().map(|row| row.family.clone());
+        let Some(family) = family.filter(|family| !family.is_empty()) else { return };
         if !self.pinned.remove(&family) {
             self.pinned.insert(family.clone());
         }
@@ -254,6 +258,15 @@ impl App {
             }
             None => Effect::None,
         }
+    }
+
+    fn register(&mut self) -> Effect {
+        let row = self.selected_row().filter(|row| matches!(row.key, Key::Untracked(_)));
+        if let Some(place) = row.and_then(|row| row.place.clone()) {
+            return Effect::Register(place);
+        }
+        self.say("Select an agent under Not In The Ledger first");
+        Effect::None
     }
 
     fn point(&mut self, column: usize, line: usize, pressed: bool) -> Effect {

@@ -7,6 +7,7 @@
 | `src/ledger/` | Requests: the model, the rules, the file |
 | `src/request.rs` | `omt request` |
 | `src/board/` | `omt board` and `omt digest` |
+| `src/prime.rs` | `omt prime`: the rules and the state an agent begins with |
 | `src/spin/` | `omt spin`: finds a tab, starts the agent, records the owner |
 | `src/reap/` | `omt reap`: finished panes |
 | `src/notify.rs` | `omt notify`: mail to the boss |

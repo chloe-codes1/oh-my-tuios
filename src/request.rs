@@ -1,6 +1,6 @@
 use std::{convert::Infallible, env, fmt, str::FromStr};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use clap::{Args, Subcommand, ValueEnum};
 use indexmap::IndexMap;
 use jiff::tz::TimeZone;
@@ -19,27 +19,41 @@ use crate::{
 pub(crate) enum Action {
     /// Create a request and print its ID
     Add {
+        /// What was asked, in the words of the person who asked
         #[arg(value_parser = nonempty)]
         ask: String,
+        /// A short title for the board
         #[arg(long)]
         title: Option<String>,
         /// The title in your language
         #[arg(long, alias = "title-ko")]
         title_local: Option<String>,
+        /// Who asked
         #[arg(long, default_value = "")]
         requester: String,
+        /// The deadline: 2026-12-31 or 2026-12-31T17:00
         #[arg(long, default_value = "", value_parser = deadline)]
         due: String,
+        /// The next concrete step
         #[arg(long, default_value = "")]
         next_action: String,
+        /// The session of the pane that already does this work
+        #[arg(long, value_parser = nonempty, requires = "pane")]
+        session: Option<String>,
+        /// The full ID of the pane that already does this work
+        #[arg(long, value_parser = pane_id, requires = "session")]
+        pane: Option<PaneId>,
     },
     /// Set the owning session and pane
     Assign {
         id: RequestId,
+        /// The session of the owner's pane
         #[arg(long, value_parser = nonempty)]
         session: String,
+        /// The full ID of the owner's pane
         #[arg(long, value_parser = pane_id)]
         pane: PaneId,
+        /// The request this one belongs to
         #[arg(long)]
         parent: Option<String>,
     },
@@ -49,17 +63,22 @@ pub(crate) enum Action {
         /// Use deliver to close a request
         #[arg(long)]
         status: Option<ActiveStatus>,
+        /// The next concrete step, or the question to answer
         #[arg(long)]
         next_action: Option<String>,
+        /// A short title for the board
         #[arg(long)]
         title: Option<String>,
+        /// The title in your language
         #[arg(long, alias = "title-ko")]
         title_local: Option<String>,
         /// Who acts next
         #[arg(long)]
         actor: Option<String>,
+        /// When to look at it again: 2026-12-31 or 2026-12-31T17:00
         #[arg(long, value_parser = deadline)]
         follow_up: Option<String>,
+        /// The deadline: 2026-12-31 or 2026-12-31T17:00
         #[arg(long, value_parser = deadline)]
         due: Option<String>,
     },
@@ -68,23 +87,27 @@ pub(crate) enum Action {
     /// Close a request that nobody needs any more
     Cancel {
         id: RequestId,
+        /// Why it is dropped
         #[arg(long, value_parser = nonempty, default_value = "No longer needed")]
         reason: String,
     },
     /// Hide a request until a time
     Snooze {
         id: RequestId,
+        /// When to show it again: 2026-12-31 or 2026-12-31T17:00
         #[arg(long, value_parser = deadline)]
         follow_up: String,
     },
     /// Record a new result
     Report {
         id: RequestId,
+        /// The conclusion and why it matters
         #[arg(long, value_parser = nonempty)]
         summary: String,
         /// A short summary in your language
         #[arg(long, alias = "summary-ko", value_parser = nonempty)]
         summary_local: Option<String>,
+        /// A file, link or command output that proves it
         #[arg(long, value_parser = nonempty)]
         evidence: String,
     },
@@ -105,13 +128,16 @@ pub(crate) enum Action {
     /// Set a worker's assignment and progress
     Worker {
         id: RequestId,
+        /// The worker's name. The same name again changes that worker
         #[arg(long, value_parser = nonempty)]
         name: String,
+        /// The session of the worker's pane
         #[arg(long)]
         session: String,
         /// The full pane ID, or an empty string for a worker without a pane
         #[arg(long, value_parser = optional_pane)]
         pane: OptionalPane,
+        /// What it does now
         #[arg(long)]
         progress: String,
     },
@@ -173,6 +199,19 @@ pub(crate) enum Action {
 }
 
 impl Action {
+    pub(crate) fn add(ask: String) -> Self {
+        Self::Add {
+            ask,
+            title: None,
+            title_local: None,
+            requester: String::new(),
+            due: String::new(),
+            next_action: String::new(),
+            session: None,
+            pane: None,
+        }
+    }
+
     pub(crate) fn follow_up(id: RequestId, next_action: String, at: String) -> Self {
         Self::Update {
             id,
@@ -212,10 +251,13 @@ pub(crate) enum StepAction {
 
 #[derive(Debug, Clone, Args)]
 pub(crate) struct StepDetails {
+    /// How far the step is
     #[arg(long)]
     pub(crate) state: Option<StepState>,
+    /// Who does it, or whom it waits for
     #[arg(long)]
     pub(crate) owner: Option<String>,
+    /// A short remark
     #[arg(long)]
     pub(crate) note: Option<String>,
 }
@@ -271,7 +313,7 @@ impl FromStr for ReportId {
     }
 }
 
-fn nonempty(text: &str) -> Result<String, String> {
+pub(crate) fn nonempty(text: &str) -> Result<String, String> {
     if text.trim().is_empty() { Err("expected nonempty text".to_owned()) } else { Ok(text.to_owned()) }
 }
 
@@ -297,7 +339,7 @@ fn first_env(names: &[&str]) -> String {
     names.iter().filter_map(|name| env::var(name).ok()).find(|value| !value.is_empty()).unwrap_or_default()
 }
 
-fn caller() -> Option<Caller> {
+pub(crate) fn caller() -> Option<Caller> {
     let session = first_env(&["TUIOS_SESSION"]);
     let pane = OptionalPane::from_env(&["TUIOS_PANE_ID", "TUIOS_WINDOW_ID"]).0?;
     (!session.is_empty()).then_some(Caller(Place { session, pane }))
@@ -313,7 +355,7 @@ pub(crate) fn run(action: Action, store: &Store, zone: &TimeZone) -> Result<()> 
         }
         Action::Show { id, json } => {
             let ledger = store.read()?;
-            let request = ledger.get(&id).with_context(|| format!("unknown request {id}"))?;
+            let request = ledger.known(&id)?;
             if json {
                 println!("{}", serde_json::to_string(&View::from(request))?);
             } else {
@@ -333,6 +375,14 @@ pub(crate) fn execute(action: Action, store: &Store, zone: &TimeZone) -> Result<
     let context =
         Context { now: time::stamp(&now), new_report: ReportId::new(Uuid::new_v4().to_string()), caller: caller() };
     store.transact(&now, |ledger| ledger::decide(ledger, action, &context))
+}
+
+/// Creates a request and returns its ID.
+pub(crate) fn register(action: Action, store: &Store, zone: &TimeZone) -> Result<RequestId> {
+    match execute(action, store, zone)? {
+        (_, Some(Change::Add { id, .. })) => Ok(id),
+        _ => bail!("the request was not recorded"),
+    }
 }
 
 fn print_outcome(action: &Action, ledger: &Ledger, change: Option<Change>) -> Result<()> {
@@ -401,7 +451,7 @@ fn print_list(requests: Vec<&Request>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn print_request(request: &Request) {
+pub(crate) fn print_request(request: &Request) {
     let status = request.status.to_string();
     let pane = request.pane.as_ref().map_or("", PaneId::as_str);
     print_fields(

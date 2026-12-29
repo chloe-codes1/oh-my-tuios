@@ -11,11 +11,13 @@ use super::{
     digest::digest,
     line::Line,
     text::cells,
+    untracked::{register, untracked},
 };
 use crate::{
-    ledger::{PaneId, Place, Report, Request, Status, Worker},
+    config::{Choices, Settings},
+    ledger::{PaneId, Place, Report, Request, Status, Store, Worker},
     time::When,
-    tuios::{Agent, LivePanes},
+    tuios::{Agent, LivePanes, Tuios},
 };
 
 const OWNER: &str = "7f313e40-06a2-4e66-847d-2b602e44a33f";
@@ -47,7 +49,7 @@ fn live() -> LivePanes {
 
 fn snapshot_at(now: &str, requests: Vec<Request>, live: Option<LivePanes>) -> Snapshot {
     let zone = TimeZone::get("America/Vancouver").unwrap();
-    Snapshot { requests, live, now: When::parse(now, &zone).unwrap().start(&zone).unwrap() }
+    Snapshot { requests, live, untracked: Vec::new(), now: When::parse(now, &zone).unwrap().start(&zone).unwrap() }
 }
 
 fn snapshot(requests: Vec<Request>) -> Snapshot {
@@ -287,4 +289,72 @@ fn a_failed_refresh_shows_the_error_instead_of_old_rows() {
     let mut app = app(vec![request("R-1")]);
     app.fail("invalid ledger record at line 3");
     assert!(screen(&app).contains("line 3") && !screen(&app).contains("R-1"));
+}
+
+fn agent(name: &str, more: &serde_json::Value) -> (Place, Agent) {
+    let mut record =
+        json!({"window_id": name, "session": "work", "name": name, "harness_id": "codex", "state": "idle"});
+    record.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let agent: Agent = serde_json::from_value(record).unwrap();
+    (Place { session: agent.session.clone(), pane: agent.window_id.clone() }, agent)
+}
+
+#[test]
+fn only_agents_that_nobody_tracks_are_listed() {
+    let live = LivePanes::from([
+        agent(OWNER, &json!({})),
+        agent("free", &json!({"cwd": "/code/app"})),
+        agent("nameless", &json!({"name": "", "cwd": "/code/api"})),
+        agent("helper", &json!({"parent": {"window": "free"}})),
+        agent("orphan", &json!({"parent": {"window": "closed"}})),
+        agent("shell", &json!({"harness_id": "", "state": "none"})),
+        agent("boss", &json!({"session": "boss"})),
+    ]);
+    let names = |requests: &[Request]| -> Vec<String> {
+        untracked(requests, &live).iter().map(|agent| agent.window_id.as_str().to_owned()).collect()
+    };
+    assert_eq!(names(&[request("R-1")]), ["nameless", "free", "orphan"]);
+    let helps = Request { pane: None, workers: vec![worker("testing")], ..request("R-1") };
+    assert!(!names(&[helps]).contains(&OWNER.to_owned()));
+}
+
+#[test]
+fn an_untracked_agent_can_be_opened_and_registered_from_the_board() {
+    let live = LivePanes::from([agent(OWNER, &json!({})), agent("free", &json!({}))]);
+    let mut snapshot = snapshot_at("2026-11-30T09:00", vec![request("R-1")], Some(live));
+    snapshot.untracked = untracked(&snapshot.requests, snapshot.live.as_ref().unwrap());
+    assert_eq!(digest_of(&snapshot), ["Open requests: 1"], "the digest is only about requests");
+    let mut app = App::new(view());
+    app.resize(70, 12);
+    app.show(snapshot);
+    assert_eq!(app.handle(Input::Register), Effect::None, "the selected request is in the ledger");
+    app.handle(Input::Down);
+    app.handle(Input::Space);
+    let free = Place { session: "work".to_owned(), pane: PaneId::new("free") };
+    assert_eq!(app.handle(Input::Register), Effect::Register(free.clone()));
+    assert_eq!(app.handle(Input::Enter), Effect::Open(free));
+}
+
+struct OneAgent;
+
+impl Tuios for OneAgent {
+    fn run(&self, _: &[&str]) -> anyhow::Result<String> {
+        let agent =
+            json!({"window_id": "free", "session": "work", "name": "api", "harness_id": "codex", "state": "idle"});
+        Ok(json!({"agents": [agent]}).to_string())
+    }
+}
+
+#[test]
+fn registering_an_agent_records_it_once_with_its_pane() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path().join("requests.jsonl"));
+    let settings = Settings::resolve(Choices::default()).unwrap();
+    let place = |pane| Place { session: "work".to_owned(), pane: PaneId::new(pane) };
+    let register = |pane| register(&place(pane), &store, &OneAgent, &settings);
+    assert_eq!(register("free").unwrap(), "Registered api as R-001");
+    assert!(register("free").is_err() && register("gone").is_err());
+    let requests = store.read().unwrap().into_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!((requests[0].title.as_str(), requests[0].place()), ("api", Some(place("free"))));
 }

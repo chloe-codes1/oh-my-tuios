@@ -1,4 +1,4 @@
-use super::{Snapshot, signals, text::clean};
+use super::{Snapshot, signals, text::clean, untracked::label};
 use crate::{
     config,
     ledger::{PaneId, Place, Status, short},
@@ -32,6 +32,9 @@ pub(super) fn tree(snapshot: &Snapshot, history: bool) -> Vec<String> {
             format!("    {} | {}{location}", clean(&worker.name), clean(&worker.progress))
         }));
     }
+    lines.extend(snapshot.untracked.iter().map(|agent| {
+        format!("  Not in the ledger: {}{}", label(agent), location(&agent.session, Some(&agent.window_id), live))
+    }));
     lines
 }
 

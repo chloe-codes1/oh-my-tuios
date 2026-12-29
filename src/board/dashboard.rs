@@ -7,10 +7,11 @@ use super::{
     line::{Group, Key, Line, Row, Span, Style},
     signals,
     text::{cells, clean, fit, pad},
+    untracked::label,
 };
 use crate::{
     ledger::{Place, Request, Status, short},
-    tuios::LivePanes,
+    tuios::{Agent, LivePanes},
 };
 
 pub(super) struct View {
@@ -71,10 +72,15 @@ impl View {
                 }
             }
         }
+        if !snapshot.untracked.is_empty() {
+            let title = format!("Not In The Ledger ({})  a register", snapshot.untracked.len());
+            lines.push(Line::new(fit(&title, width), Style::Heading));
+            lines.extend(snapshot.untracked.iter().map(|agent| canvas.untracked(agent)));
+        }
         if canvas.live.is_none() {
             lines.push(Line::new("Pane status unavailable", Style::Plain));
         }
-        if groups.is_empty() {
+        if groups.is_empty() && snapshot.untracked.is_empty() {
             lines.push(Line::new("No requests to show", Style::Plain));
         }
         lines
@@ -129,6 +135,19 @@ struct Canvas<'board> {
 }
 
 impl Canvas<'_> {
+    fn untracked(&self, agent: &Agent) -> Line {
+        let text = format!("{}  {} {}  {}", label(agent), agent.harness_id, agent.state, clean(&agent.session));
+        let mut line = Line::new(fit(&clean(&text), self.width), Style::Plain);
+        line.row = Some(Row {
+            key: Key::Untracked(agent.window_id.clone()),
+            request: String::new(),
+            family: String::new(),
+            place: Some(Place { session: agent.session.clone(), pane: agent.window_id.clone() }),
+            group: None,
+        });
+        line
+    }
+
     fn request(&self, request: &Request, group: Group, parent: Option<&Request>) -> Line {
         let place = request.place();
         let absent = absence(place.as_ref(), self.live);

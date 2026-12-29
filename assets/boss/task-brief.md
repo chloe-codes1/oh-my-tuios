@@ -1,6 +1,6 @@
 # Reporting a delegated request
 
-Use the request ID in your assignment. Read its original ask and current owner with `omt request show ID`. Keep the user's constraints and acceptance criteria with that request.
+Use the request ID in your assignment. `omt prime ID` prints this page and the request. Read the request again with `omt request show ID`. Keep the user's constraints and acceptance criteria with that request.
 
 ## Task boss
 

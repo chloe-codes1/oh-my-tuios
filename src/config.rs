@@ -188,10 +188,11 @@ impl Settings {
 }
 
 /// Claude asks before it reads outside its workspace, and `--add-dir` would let it change the files too.
+/// `omt prime` only reads.
 pub(crate) fn read_rule(command: &str, brief: Option<&Path>) -> Option<String> {
     let is_claude = Agent::of(command) == Some(Agent::Claude);
     let brief = brief.map(|path| format!(",Read(/{})", path.display())).unwrap_or_default();
-    is_claude.then(|| format!("--allowedTools=Read(/{}/**){brief}", folder().display()))
+    is_claude.then(|| format!("--allowedTools=Read(/{}/**),Bash(omt prime *){brief}", folder().display()))
 }
 
 pub(crate) fn home() -> PathBuf {

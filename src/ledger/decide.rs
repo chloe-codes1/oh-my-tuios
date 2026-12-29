@@ -19,7 +19,7 @@ pub(crate) struct Caller(pub(crate) Place);
 
 pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Result<Option<Change>> {
     let change = match action {
-        Action::Add { ask, title, title_local, requester, due, next_action } => {
+        Action::Add { ask, title, title_local, requester, due, next_action, session, pane } => {
             let fields = Fields {
                 ask: Some(ask),
                 title,
@@ -27,17 +27,19 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
                 requester: Some(requester),
                 due: Some(due),
                 next_action: Some(next_action),
+                session,
+                pane,
                 ..Fields::default()
             };
             Change::Add { id: next_id(ledger), fields }
         }
         Action::Assign { id, session, pane, parent } => {
-            known(ledger, &id)?;
+            ledger.known(&id)?;
             let fields = Fields { session: Some(session), pane: Some(pane), parent, ..Fields::default() };
             Change::Assign { id, fields }
         }
         Action::Update { id, status, next_action, title, title_local, actor, follow_up, due } => {
-            known(ledger, &id)?;
+            ledger.known(&id)?;
             let status = status.map(Status::from);
             let fields = Fields { title, title_local, status, actor, next_action, due, follow_up, ..Fields::default() };
             if fields == Fields::default() {
@@ -46,25 +48,25 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
             Change::Update { id, fields }
         }
         Action::Reopen { id } => {
-            known(ledger, &id)?;
+            ledger.known(&id)?;
             let fields = Fields { status: Some(Status::Open), follow_up: Some(String::new()), ..Fields::default() };
             Change::Reopen { id, fields }
         }
         Action::Cancel { id, reason } => {
-            if known(ledger, &id)?.status == Status::Done {
+            if ledger.known(&id)?.status == Status::Done {
                 bail!("{id} is already done");
             }
             Change::Cancel { id, result_id: context.new_report.clone(), reason }
         }
         Action::Snooze { id, follow_up } => {
-            known(ledger, &id)?;
+            ledger.known(&id)?;
             if follow_up.is_empty() {
                 bail!("snooze requires a follow-up time");
             }
             Change::Snooze { id, fields: Fields { follow_up: Some(follow_up), ..Fields::default() } }
         }
         Action::Worker { id, name, session, pane, progress } => {
-            known(ledger, &id)?;
+            ledger.known(&id)?;
             let pane = pane.0;
             if pane.is_some() && session.trim().is_empty() {
                 bail!("a worker with a pane requires a session");
@@ -72,31 +74,31 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
             Change::Worker { id, worker: Worker { name, session, pane, progress } }
         }
         Action::Step { id, action } => {
-            let step = step_change(known(ledger, &id)?, action, context)?;
+            let step = step_change(ledger.known(&id)?, action, context)?;
             Change::Step { id, verb: step.0, step: step.1 }
         }
         Action::Report { id, summary, summary_local, evidence } => {
             return Ok(report(
-                known(ledger, &id)?,
+                ledger.known(&id)?,
                 &id,
                 (summary, summary_local.unwrap_or_default(), evidence),
                 context,
             ));
         }
         Action::Deliver { id, result } => {
-            let result = chosen(known(ledger, &id)?, result.as_ref())?;
+            let result = chosen(ledger.known(&id)?, result.as_ref())?;
             if result.is_delivered() {
                 return Ok(None);
             }
             Change::Deliver { id, result_id: result.id.clone() }
         }
         Action::Seen { id, result } => {
-            let result = chosen(known(ledger, &id)?, result.as_ref())?;
+            let result = chosen(ledger.known(&id)?, result.as_ref())?;
             if result.is_seen() {
                 return Ok(None);
             }
             if !result.is_delivered() {
-                bail!("deliver the result before acknowledging it");
+                bail!("deliver the result before acknowledging it, with: omt request deliver {id}");
             }
             Change::Seen { id, result_id: result.id.clone() }
         }
@@ -131,12 +133,18 @@ pub(crate) fn capture_targets(ledger: &Ledger, place: &Place) -> IndexMap<Reques
         .collect()
 }
 
-fn known<'ledger>(ledger: &'ledger Ledger, id: &RequestId) -> Result<&'ledger Request> {
-    ledger.get(id).with_context(|| format!("unknown request {id}"))
-}
-
 fn chosen<'request>(request: &'request Request, id: Option<&ReportId>) -> Result<&'request Report> {
-    request.report(id).context("no matching result")
+    request.report(id).with_context(|| {
+        let known: Vec<String> = request.results.iter().map(|result| result.id.to_string()).collect();
+        if known.is_empty() {
+            format!(
+                "{0} has no result yet. Record one with: omt request report {0} --summary TEXT --evidence TEXT",
+                request.id
+            )
+        } else {
+            format!("{} has no such result. Its results: {}", request.id, known.join(", "))
+        }
+    })
 }
 
 fn next_id(ledger: &Ledger) -> RequestId {
@@ -152,7 +160,9 @@ fn step_change(request: &Request, action: StepAction, context: &Context) -> Resu
         if request.steps.iter().any(|step| step.key == key) {
             Ok(key)
         } else {
-            bail!("unknown step {key} on {}", request.id)
+            let known: Vec<&str> = request.steps.iter().map(|step| step.key.as_str()).collect();
+            let known = if known.is_empty() { "none".to_owned() } else { known.join(", ") };
+            bail!("unknown step {key} on {}. Its steps: {known}", request.id)
         }
     };
     Ok(match action {
@@ -228,7 +238,7 @@ fn capture(
     skipped: Option<String>,
     context: &Context,
 ) -> Result<Option<Change>> {
-    let request = known(ledger, &id)?;
+    let request = ledger.known(&id)?;
     let Some(Caller(place)) = &context.caller else { bail!("record the capture from the assigned pane") };
     if capture_targets(ledger, place).get(&id) != Some(result) {
         bail!("a capture needs the latest acknowledged result and its assigned pane");

@@ -115,7 +115,14 @@ macro_rules! tuios_record {
     };
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub(crate) struct Parent {
+    #[serde(default, deserialize_with = "or_default")]
+    pub(crate) window: String,
+}
+
 tuios_record!(Agent {
+    parent: Parent,
     session: String,
     name: String,
     state: String,

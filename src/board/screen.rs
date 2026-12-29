@@ -45,7 +45,12 @@ impl Drop for Screen {
     }
 }
 
-pub(super) fn run(view: View, tuios: &dyn Tuios, take: impl Fn() -> Result<Snapshot>) -> Result<()> {
+pub(super) fn run(
+    view: View,
+    tuios: &dyn Tuios,
+    take: impl Fn() -> Result<Snapshot>,
+    register: impl Fn(&Place) -> Result<String>,
+) -> Result<()> {
     if !io::stdin().is_terminal() {
         bail!("the board needs an interactive terminal");
     }
@@ -85,6 +90,10 @@ pub(super) fn run(view: View, tuios: &dyn Tuios, take: impl Fn() -> Result<Snaps
             None | Some(Effect::None) => {}
             Some(Effect::Quit) => return Ok(()),
             Some(Effect::Refresh) => refreshed = None,
+            Some(Effect::Register(place)) => {
+                app.say(&register(&place).unwrap_or_else(|error| format!("{error:#}")));
+                refreshed = None;
+            }
             Some(Effect::Open(place)) => match open(tuios, &place) {
                 Ok(()) => app.say(&format!("Opened {}", clean(&place.session))),
                 Err(error) => app.say(&format!("{error:#}")),
@@ -110,6 +119,7 @@ fn input(event: &Event) -> Option<Input> {
             KeyCode::Char('k') | KeyCode::Up => Input::Up,
             KeyCode::Char(' ') => Input::Space,
             KeyCode::Char('o') | KeyCode::Enter => Input::Enter,
+            KeyCode::Char('a') => Input::Register,
             KeyCode::Char('d') => Input::Details,
             KeyCode::Char('e') => Input::Evidence,
             KeyCode::Char('r') => Input::Refresh,

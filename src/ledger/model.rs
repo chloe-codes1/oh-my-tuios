@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, fmt};
 
+use anyhow::{Context as _, Result};
 use clap::ValueEnum;
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -431,6 +432,15 @@ impl Ledger {
 
     pub(crate) fn get(&self, id: &RequestId) -> Option<&Request> {
         self.requests.get(id)
+    }
+
+    pub(crate) fn known(&self, id: &RequestId) -> Result<&Request> {
+        self.get(id).with_context(|| {
+            let open = self.requests().filter(|request| request.status != Status::Done);
+            let open: Vec<&str> = open.map(|request| request.id.as_str()).collect();
+            let open = if open.is_empty() { "none".to_owned() } else { open.join(", ") };
+            format!("unknown request {id}. Open requests: {open}. See all of them with: omt request list")
+        })
     }
 
     pub(crate) fn ids(&self) -> impl Iterator<Item = &RequestId> {
