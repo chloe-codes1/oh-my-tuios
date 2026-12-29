@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// Agents that work on no request. A helper is left out, because it answers to the agent that opened it.
-pub(crate) fn untracked(requests: &[Request], live: &LivePanes) -> Vec<Agent> {
+pub(super) fn untracked(requests: &[Request], live: &LivePanes) -> Vec<Agent> {
     let known: Vec<_> = requests.iter().flat_map(Request::places).map(|place| place.pane).collect();
     let (session, name) = config::boss();
     let is_boss =

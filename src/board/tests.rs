@@ -69,7 +69,7 @@ fn texts(lines: &[Line]) -> Vec<String> {
 }
 
 fn digest_of(snapshot: &Snapshot) -> Vec<String> {
-    digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.untracked, &snapshot.now)
+    digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.now)
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn an_untracked_agent_can_be_opened_and_registered_from_the_board() {
     let live = LivePanes::from([agent(OWNER, &json!({})), agent("free", &json!({}))]);
     let mut snapshot = snapshot_at("2026-11-30T09:00", vec![request("R-1")], Some(live));
     snapshot.untracked = untracked(&snapshot.requests, snapshot.live.as_ref().unwrap());
-    assert!(digest_of(&snapshot)[1].starts_with("Not in the ledger: work/free"));
+    assert_eq!(digest_of(&snapshot), ["Open requests: 1"], "the digest is only about requests");
     let mut app = App::new(view());
     app.resize(70, 12);
     app.show(snapshot);

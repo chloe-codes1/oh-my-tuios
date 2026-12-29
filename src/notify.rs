@@ -11,7 +11,7 @@ use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    board::{digest, untracked},
+    board::digest,
     config::{self, Settings},
     ledger::{self, PaneId, Place, Request, Status, Store},
     lock, pulls,
@@ -195,9 +195,7 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
             return Ok(());
         }
         let live = tuios::live_panes(self.tuios).ok();
-        let requests = self.requests()?;
-        let untracked = live.as_ref().map(|live| untracked(&requests, live)).unwrap_or_default();
-        let lines = digest(&requests, live.as_ref(), &untracked, &self.now);
+        let lines = digest(&self.requests()?, live.as_ref(), &self.now);
         self.mail(&format!("Morning digest | {today}\n{}", lines.join("\n")))?;
         self.sent.morning = today;
         self.remember()

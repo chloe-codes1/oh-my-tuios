@@ -13,7 +13,7 @@ Read a section of `{{CONFIG}}/boss-reference.md` only when you need it: where wo
 
 When mail brings the morning digest or pull requests, follow "The morning digest and mail" in the reference.
 
-Agents listed under "Not in the ledger" work on something nobody tracks. Mention them once, and offer to register them with `/adopt`. Do not register or interrupt them without {{USER}}'s word.
+`omt board` also lists agents that work on no request. They are often {{USER}}'s own conversations. Register one with `/adopt` only when {{USER}} asks.
 
 ## Who decides and who checks
 

@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- `omt board` and `omt digest` list the agents that work on no request. Press `a` on the board to register one.
+- `omt board` lists the agents that work on no request. Press `a` on the board to register one.
 - `omt prime boss` and `omt prime ID` print the rules for that role together with the current state, so an agent begins with one command.
 - `omt spin --ask TEXT` registers a request and starts it. `omt request add` takes `--session` and `--pane` to name the owner at once.
 

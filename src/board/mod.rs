@@ -25,7 +25,7 @@ use crate::{
 };
 
 pub(crate) use digest::digest;
-pub(crate) use untracked::untracked;
+use untracked::untracked;
 
 #[derive(Debug, Args)]
 pub(crate) struct Options {
@@ -88,7 +88,7 @@ pub(crate) fn print_digest(
     tuios: &dyn Tuios,
 ) -> Result<()> {
     let snapshot = Snapshot::take(store, tuios, settings, options.session.as_deref())?;
-    println!("{}", digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.untracked, &snapshot.now).join("\n"));
+    println!("{}", digest(&snapshot.requests, snapshot.live.as_ref(), &snapshot.now).join("\n"));
     Ok(())
 }
 
