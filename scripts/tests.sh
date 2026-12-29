@@ -11,9 +11,15 @@ same() { # NAME EXPECTED ACTUAL
 
 # Files that only a person merges
 only() { printf '%s\n' "$@" | scripts/person-only.sh | tr '\n' ' '; }
-same "ordinary code" "" "$(only src/board/app.rs tests/cli/setup.rs README.md docs/github/a.md)"
+same "ordinary code" "" "$(only src/board/app.rs src/rebuild.rs tests/cli/setup.rs docs/tutorial.md docs/github/a.md)"
 same "guarded files" ".github/workflows/ci.yml Cargo.lock src/config.rs src/setup/files.rs assets/boss/boss-flow.md " \
   "$(only .github/workflows/ci.yml src/board/app.rs Cargo.lock src/config.rs src/setup/files.rs assets/boss/boss-flow.md)"
+same "what a build runs by itself" ".cargo/config.toml build.rs part/build.rs part/Cargo.toml rust-toolchain.toml rust-toolchain " \
+  "$(only .cargo/config.toml build.rs part/build.rs part/Cargo.toml rust-toolchain.toml rust-toolchain)"
+same "commands that people and agents copy" "README.md docs/install-with-an-agent.md " \
+  "$(only README.md docs/install-with-an-agent.md)"
+same "what agents load by themselves" ".claude/settings.json .mcp.json src/CLAUDE.md " \
+  "$(only .claude/settings.json .mcp.json src/CLAUDE.md)"
 
 # Descriptions
 described() { scripts/check-description.sh "$1" 2> /dev/null && echo pass || echo refuse; }

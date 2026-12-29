@@ -47,7 +47,7 @@ For each labeled pull request whose required checks pass:
 
 A new commit or a new description starts the review again. Remove the label to stop.
 
-A person always merges a release, and a change to CI, dependencies, or what agents may do or are told to do. [scripts/person-only.sh](scripts/person-only.sh) has the list. Run the script from a clean copy of `main`, so that a pull request cannot change the rules for itself.
+A person always merges a release, and a change to CI, dependencies, what a build runs by itself, the commands to install, or what agents may do or are told to do. [scripts/person-only.sh](scripts/person-only.sh) has the list. Run the script from a clean copy of `main`, so that a pull request cannot change the rules for itself.
 
 The script uses the `gh` and `codex` logins of that computer. The repository holds no key for it.
 

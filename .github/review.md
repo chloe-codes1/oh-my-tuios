@@ -12,7 +12,7 @@ Read the diff, then the changed code and its callers in `after/`. Check:
 
 1. **Intent.** The change does what the goal says, and has no other effect that a user would notice. Do not question the goal itself.
 2. **Behavior.** Look for an input or a state where the result is wrong, data is lost, or a caller breaks. Old ledgers must keep working.
-3. **Evidence.** The tests check what a user can observe, and would fail without the change. The claims in the description match the diff.
+3. **Evidence.** The tests check what a user can observe, and would fail without the change. The claims in the description match the diff. A test that is removed or checks less is a finding, unless this change also removes the behavior that it checks.
 4. **Safety.** No private text, no wider permission for an agent, no command built from outside text, no change to a file that the user did not agree to.
 5. **Size.** No code that the goal does not need.
 
