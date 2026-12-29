@@ -12,10 +12,10 @@
 
 ## How it works
 
-<!-- Draw the path that changed. Mark what is new. -->
+<!-- Draw the path that changed, from top to bottom: a wide chart is too small to read. Mark what is new. -->
 
 ```mermaid
-flowchart LR
+flowchart TD
   A[Start] --> B{Decision}
   B -->|yes| C[New step]:::new
   B -->|no| D[As before]
