@@ -18,6 +18,10 @@ The tests never touch your ledger, your home folder or a running tuios.
 
 In a bug report, include the output of `omt doctor`, `tuios --version` and the command you ran. Remove private text from ledger lines first.
 
+### The description
+
+Fill in the template: the goal, what changes, a flowchart of the path that changed, and the evidence. CI refuses an empty part. The flowchart is only for `feat`, `fix`, `perf` and `refactor`.
+
 ### A fix proves itself
 
 For a `fix:` title, CI runs your tests in `tests/` on the code before the change. They must build there, and one must fail. Try it first:
