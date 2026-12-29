@@ -4,16 +4,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/chloe-codes1/oh-my-tuios/compare/v0.1.2...v0.1.3) - 2026-12-29
+
 ### Added
 
-- `omt board` lists the agents that work on no request. Press `a` on the board to register one.
-- `omt prime boss` and `omt prime ID` print the rules for that role together with the current state, so an agent begins with one command.
-- `omt spin --ask TEXT` registers a request and starts it. `omt request add` takes `--session` and `--pane` to name the owner at once.
+- `omt board` lists the agents that work on no request. Press `a` on the board to register one. ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
+- `omt prime boss` and `omt prime ID` print the rules for that role together with the current state, so an agent begins with one command. ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
+- `omt spin --ask TEXT` registers a request and starts it. `omt request add` takes `--session` and `--pane` to name the owner at once. ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
 
 ### Changed
 
-- The boss reads a third of what it read before. The details are in `boss-reference.md`, for when it needs them.
-- Errors about a request, a result or a step name the ones that exist, or the command that comes first. Every option of `omt request` is explained.
+- The boss reads a third of what it read before. The details are in `boss-reference.md`, for when it needs them. ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
+- Errors about a request, a result or a step name the ones that exist, or the command that comes first. Every option of `omt request` is explained. ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
+
+### Fixed
+
+- `omt install` turns the Codex update check off, also when only a table in `~/.codex/config.toml` has that key. ([#8](https://github.com/chloe-codes1/oh-my-tuios/pull/8))
 
 ## [0.1.2] - 2026-12-28
 
