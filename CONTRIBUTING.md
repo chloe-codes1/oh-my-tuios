@@ -32,6 +32,25 @@ scripts/fails-before.sh origin/main
 
 When no such test is possible, write `No failing test: REASON` on a line of its own in the description. The check then passes with a warning, and the reviewer judges the reason.
 
+## Automatic merge
+
+A maintainer can add the `automerge` label to a pull request from a branch of this repository, and run this on their own computer, by hand or on a schedule:
+
+```sh
+scripts/automerge.sh
+```
+
+For each labeled pull request whose required checks pass:
+
+1. Codex reads the change and answers `merge` or `person`. It can read only a copy of the change: no other folder, no network, and nothing to write to. The answer is a comment on the pull request. Its instructions are in [.github/review.md](.github/review.md).
+2. When the answer is `merge` without a finding, the script merges exactly the commit that was reviewed.
+
+A new commit or a new description starts the review again. Remove the label to stop.
+
+A person always merges a release, and a change to CI, dependencies, or what agents may do or are told to do. [scripts/person-only.sh](scripts/person-only.sh) has the list. Run the script from a clean copy of `main`, so that a pull request cannot change the rules for itself.
+
+The script uses the `gh` and `codex` logins of that computer. The repository holds no key for it.
+
 ## Private text
 
 ```sh
