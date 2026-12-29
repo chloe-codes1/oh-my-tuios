@@ -87,6 +87,7 @@ fn own_session(name: &str) -> Result<String, String> {
 struct Started {
     window_id: PaneId,
     prompt_status: Option<String>,
+    reason: Option<String>,
 }
 
 struct Spin<'run> {
@@ -170,7 +171,11 @@ impl<'run> Spin<'run> {
                 if started.prompt_status.as_deref().is_some_and(|status| status != "sent")
                     || !self.has_begun(&session, &pane) =>
             {
-                bail!("The pane is registered, but the brief may not have arrived. Look at the pane before you retry.")
+                let reason = started.reason.map(|reason| format!("{reason} ")).unwrap_or_default();
+                bail!(
+                    "The pane is registered, but the brief may not have arrived. {reason}\
+                     Look at the pane before you retry."
+                )
             }
             Some(_) => Ok(()),
         }
@@ -395,13 +400,16 @@ impl Handoff {
         let relay = tuios::own_relay(tuios, &self.session, &relay_name(&self.id), &self.pane)?;
         let args = ["ask-agent", "-s", &self.session, "-w", self.pane.as_str(), "--ready-timeout", "600000"];
         let sent = tuios.run(&[&args[..], &["--timeout", "7200000", "--lines", "1", "--", &self.prompt]].concat());
-        let recorded = if sent.is_err() { self.ask_for_a_check(settings) } else { Ok(()) };
+        let recorded = match &sent {
+            Ok(_) => Ok(()),
+            Err(error) => self.ask_for_a_check(settings, &error.to_string()),
+        };
         tuios.run(&["close-window", "-s", &self.session, relay.as_str()]).ok();
         sent.context("could not confirm the handoff")?;
         recorded
     }
 
-    fn ask_for_a_check(&self, settings: &Settings) -> Result<()> {
+    fn ask_for_a_check(&self, settings: &Settings, error: &str) -> Result<()> {
         let store = Store::new(Path::new(&self.ledger));
         let ledger = store.read()?;
         let Some(request) = ledger.get(&self.id) else { return Ok(()) };
@@ -409,7 +417,9 @@ impl Handoff {
         if request.status != Status::Open || request.latest().is_some() || !assigned {
             return Ok(());
         }
-        let next = format!("Check the handoff to {}/{}. {}", self.session, self.pane.short(), request.next_action);
+        let reason = error.lines().next().unwrap_or_default().trim_end_matches('.');
+        let next =
+            format!("Check the handoff to {}/{}: {reason}. {}", self.session, self.pane.short(), request.next_action);
         let action = Action::follow_up(self.id.clone(), next, time::stamp(&time::now(&settings.zone)?));
         request::execute(action, &store, &settings.zone).map(drop)
     }
