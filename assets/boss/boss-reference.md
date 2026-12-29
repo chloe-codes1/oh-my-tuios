@@ -12,7 +12,7 @@ When {{USER}} asks for a separate agent session from an active task, open it as 
 
 ## Groups of requests
 
-A bundle of related asks shared together, such as several PRs to review, is one request. Give each item a worker, and report one combined result. To group requests that already exist, run `omt request assign CHILD --session S --pane P --parent PARENT_ID`; the board nests a child under a parent that is a request ID.
+A bundle of related asks shared together, such as several PRs to review, is one request. Give each item a worker with `omt spin ID --worker NAME --cwd DIR --brief FILE`, and report one combined result. Only the task boss reports the overall result. To group requests that already exist, run `omt request assign CHILD --session S --pane P --parent PARENT_ID`; the board nests a child under a parent that is a request ID.
 
 ## The morning digest and mail
 
@@ -31,7 +31,7 @@ Use `/done ID` to acknowledge a delivered result and start the capture check for
 Close a pane only when every check below passes. When one fails, keep the pane and ask {{USER}}.
 
 1. {{USER}} approved closing it, by name or as part of a list they saw.
-2. Every request the pane owns or works for is done, and its latest result is delivered. The ledger keeps the result after the pane closes.
+2. Every request the pane owns or works for (check with `omt request lookup`) is done, and its latest result is delivered. The ledger keeps the result after the pane closes.
 3. {{USER}} typed nothing into the pane after its last delivered result. A pane they kept using after the request ended is their own conversation, not a finished task: offer to move it to its own session instead, with `tuios move-window -s SESSION -w PANE --to-session OTHER`. The agent keeps its conversation, but tell it the new session name, because its `$TUIOS_SESSION` still names the old one.
 4. The agent is not working and is not waiting on a prompt with unsaved work. A needs_input pane on a finished request may close.
 5. Record the agent session ID before closing (tuios list-agents shows agent_session_id), so the conversation can be resumed, for example with `claude --resume ID` or `codex resume ID`.
@@ -47,6 +47,8 @@ Never close a pane that has no ledger link without asking: it is usually {{USER}
 | Track the stages of a request | `omt request step ID add TEXT [--state todo\|doing\|waiting\|done] [--owner NAME] [--note TEXT]` prints a key such as `s1`. Change it with `omt request step ID set KEY --state S`, finish it with `step ID done KEY` and remove it with `step ID rm KEY`. `omt request show ID` lists them. |
 | Open a task pane | Click its request row or press Enter on the selected row. Clicking a request without a live pane opens its saved details. |
 | Inspect a result after its pane closes | Select the request and press `d` for the outcome. Press `e` to expand the original request, evidence and history. Press `q` to return. |
+| Resume an older topic | `omt request list`, then `omt request show ID`. The record keeps the ask, results and evidence after the pane closes |
+| Change a title | `omt request update ID --title "New title"` |
 | See one session | `omt board --session SESSION` |
 | Inspect one pane's work | `omt request lookup --session SESSION --pane FULL_UUID` |
 | Force delegation | `/spin request or ID`, or `$spin` in Codex. {{USER}} can name an agent for one request: `omt spin ID --agent NAME` |
