@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/chloe-codes1/oh-my-tuios/compare/v0.1.2...v0.1.3) - 2026-12-29
+
+### Added
+
+- show untracked agents on the board, and start a request in one step ([#5](https://github.com/chloe-codes1/oh-my-tuios/pull/5))
+
+### Fixed
+
+- turn the Codex update check off when only a table has that key ([#8](https://github.com/chloe-codes1/oh-my-tuios/pull/8))
+
 ### Added
 
 - `omt board` lists the agents that work on no request. Press `a` on the board to register one.
