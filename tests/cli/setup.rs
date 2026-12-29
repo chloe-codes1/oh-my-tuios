@@ -270,6 +270,18 @@ fn a_codex_table_with_the_same_key_is_not_the_setting() {
 }
 
 #[test]
+fn a_line_that_only_looks_like_a_codex_table_hides_nothing() {
+    let yours = "check_for_update_on_startup = true\n";
+    for before in ["developer_instructions = \"\"\"\n[Rules]\nBe brief.\n\"\"\"\n", "pairs = [\n  [1, 2],\n]\n"] {
+        let mac = Mac::new();
+        let config = format!("{before}{yours}[tui]\nnotifications = true\n");
+        mac.write(".codex/config.toml", &config);
+        mac.ok(&["install", "agents", "--agents", "codex"]);
+        assert_eq!(mac.read(".codex/config.toml"), config);
+    }
+}
+
+#[test]
 fn only_missing_plugins_are_added() {
     let mac = Mac::new();
     mac.write(".claude/settings.json", r#"{"enabledPlugins": {"pstack@cursor-plugins": true}}"#);
