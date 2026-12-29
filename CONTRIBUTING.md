@@ -12,11 +12,21 @@ cargo test
 The tests never touch your ledger, your home folder or a running tuios.
 
 - The rules for code are in [AGENTS.md](AGENTS.md). They are the same for people and agents.
-- CI runs the tests, `cargo fmt --check`, `cargo clippy` with warnings as errors, and the private text check.
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `fix(board): keep snoozed decisions visible`. One commit, one reason.
-- Add user-visible changes to `CHANGELOG.md`.
+- CI runs the tests, `cargo fmt --check`, `cargo clippy` with warnings as errors, and the private text check. `main` takes only pull requests that pass.
+- One pull request, one reason. It becomes one commit.
+- The title follows [Conventional Commits](https://www.conventionalcommits.org): `fix(board): keep snoozed decisions visible`. A `feat`, `fix` or `perf` title becomes a line in the changelog, so say what changes for the user. Leave `CHANGELOG.md` alone.
 
 In a bug report, include the output of `omt doctor`, `tuios --version` and the command you ran. Remove private text from ledger lines first.
+
+### A fix proves itself
+
+For a `fix:` title, CI runs your tests in `tests/` on the code before the change. They must build there, and one must fail. Try it first:
+
+```sh
+scripts/fails-before.sh origin/main
+```
+
+When no such test is possible, write `No failing test: REASON` on a line of its own in the description. The check then passes with a warning, and the reviewer judges the reason.
 
 ## Private text
 
@@ -36,6 +46,10 @@ It draws `docs/images` again. It needs tuios and JetBrainsMono Nerd Font, uses a
 
 ## Release
 
-1. Set the version in `Cargo.toml`, and move the entries in `CHANGELOG.md` under it.
-2. Tag the commit `vX.Y.Z` and push the tag. The release workflow builds the programs and attaches `omt.rb`.
-3. Copy `omt.rb` to `Formula/` in the `homebrew-tap` repository.
+[release-plz](https://release-plz.dev) keeps a pull request named `chore: release vX.Y.Z` open, with the next version and its changelog.
+
+1. Open it and press **Approve workflows to run**, because GitHub does not start checks for a bot by itself.
+2. Correct the changelog there if you want. Do it last: when another pull request is merged, release-plz writes a new one.
+3. Merge it. The workflow tags the commit, builds the programs, publishes the release and updates the Homebrew formula.
+
+If a job fails, for example because no macOS runner was free, use **Re-run failed jobs**. The release stays a draft until every program is there.

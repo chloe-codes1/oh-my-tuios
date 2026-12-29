@@ -1,0 +1,13 @@
+[workspace]
+git_only = true
+release_always = false
+git_release_draft = true
+release_commits = '^(feat|fix|perf)\b'
+
+[changelog]
+commit_parsers = [
+  { message = "^feat", group = "added" },
+  { message = "^perf", group = "changed" },
+  { message = "^fix", group = "fixed" },
+  { message = ".*", group = "changed", skip = true },
+]
