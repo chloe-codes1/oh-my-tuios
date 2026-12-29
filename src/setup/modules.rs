@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use super::{
     agent::{TIMEOUT, find, omt, quoted, run},
-    files::{Existing, Files, Place, without_block},
+    files::{Existing, Files, Place, root_lines, without_block},
     guards, plugins,
 };
 use crate::{
@@ -202,7 +202,7 @@ impl Installer<'_> {
         let path = config::home().join(".codex/config.toml");
         let text = if path.is_file() { fs::read_to_string(&path)? } else { String::new() };
         let own = without_block(&path, &text).unwrap_or(text);
-        let chosen = own.lines().any(|line| line.trim_start().starts_with("check_for_update_on_startup"));
+        let chosen = root_lines(&own).any(|line| line.trim_start().starts_with("check_for_update_on_startup"));
         if !chosen {
             self.files.block(&path, "check_for_update_on_startup = false", Place::Top)?;
         }
