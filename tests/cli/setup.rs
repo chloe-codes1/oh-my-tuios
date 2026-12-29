@@ -254,6 +254,22 @@ fn only_our_line_leaves_with_the_old_codex_block() {
 }
 
 #[test]
+fn a_codex_table_with_the_same_key_is_not_the_setting() {
+    let line = "check_for_update_on_startup = false";
+    let table = format!("[profiles.quiet]\n{line}\n");
+    let old_block = |inside: &str| format!("# >>> oh-my-tuios >>>\n{inside}# <<< oh-my-tuios <<<\n{table}");
+    for before in [table.clone(), old_block(&format!("{line}\n")), old_block("")] {
+        let mac = Mac::new();
+        mac.write(".codex/config.toml", &before);
+        mac.ok(&["install", "agents", "--agents", "codex"]);
+        let now = mac.read(".codex/config.toml");
+        assert!(now.starts_with(line) && now.ends_with(&table) && now.matches(line).count() == 2, "{before}\n{now}");
+        mac.ok(&["uninstall"]);
+        assert_eq!(mac.read(".codex/config.toml"), table, "{before}");
+    }
+}
+
+#[test]
 fn only_missing_plugins_are_added() {
     let mac = Mac::new();
     mac.write(".claude/settings.json", r#"{"enabledPlugins": {"pstack@cursor-plugins": true}}"#);

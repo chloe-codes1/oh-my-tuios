@@ -287,8 +287,8 @@ pub(super) fn without_block(path: &Path, text: &str) -> Option<String> {
     if matches!(marks, Marks::Toml) {
         // Up to 0.1.1 this was a block, which can hold settings of the user by now.
         let block = text.contains(start);
-        // The first one is ours. A later one is in a table of the user, because TOML allows a key only once.
-        let ours = text.lines().position(|line| block && line.trim_end() == "check_for_update_on_startup = false");
+        // TOML allows a key only once, so the one outside every table is ours.
+        let ours = root_lines(text).position(|line| block && line.trim_end() == "check_for_update_on_startup = false");
         let is_ours = |index: usize, line: &str| {
             let line = line.trim_end();
             line.ends_with(TOML_MARK) || block && [start, end].contains(&line) || ours == Some(index)
@@ -303,6 +303,11 @@ pub(super) fn without_block(path: &Path, text: &str) -> Option<String> {
     let after = after.strip_prefix('\n').unwrap_or(after);
     let gap = if before.is_empty() || before.ends_with('\n') || after.is_empty() { "" } else { "\n" };
     Some(format!("{before}{gap}{after}"))
+}
+
+/// The lines of a TOML file before its first table. A key after them belongs to a table.
+pub(super) fn root_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().take_while(|line| !line.trim_start().starts_with('['))
 }
 
 /// Writes a file in one step, so that a reader never sees half of it.
