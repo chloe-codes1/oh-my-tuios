@@ -1,11 +1,15 @@
 use anyhow::{Context as _, Result, bail};
 use indexmap::IndexMap;
+use jiff::ZonedDateTime;
 
 use super::model::{
     CaptureStatus, Change, Fields, Ledger, PaneId, Place, Report, ReportId, Request, RequestId, Status, StepChange,
     StepVerb, Worker,
 };
-use crate::request::{Action, StepAction};
+use crate::{
+    request::{Action, StepAction},
+    time::When,
+};
 
 #[derive(Debug)]
 pub(crate) struct Context {
@@ -38,9 +42,12 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
             let fields = Fields { session: Some(session), pane: Some(pane), parent, ..Fields::default() };
             Change::Assign { id, fields }
         }
-        Action::Update { id, status, next_action, title, title_local, actor, follow_up, due } => {
+        Action::Update { id, status, next_action, options, title, title_local, actor, follow_up, due } => {
             ledger.known(&id)?;
             let status = status.map(Status::from);
+            if !options.is_empty() && status != Some(Status::WaitingOnMe) {
+                bail!("--option is an answer to a decision. Add --status waiting_on_me");
+            }
             let fields = Fields { title, title_local, status, actor, next_action, due, follow_up, ..Fields::default() };
             if fields == Fields::default() {
                 bail!("update requires at least one field");
@@ -115,6 +122,14 @@ pub(crate) fn decide(ledger: &Ledger, action: Action, context: &Context) -> Resu
         Action::Lookup { .. } | Action::List { .. } | Action::Show { .. } => return Ok(None),
     };
     Ok(Some(change))
+}
+
+/// Only the owner asks, because the answer goes to the pane that asked.
+pub(crate) fn asks_now(request: &Request, update: &Fields, caller: &Caller, now: &ZonedDateTime) -> bool {
+    let is_new = update.status.is_some() || update.next_action.is_some();
+    let is_put_off = When::is_ahead(&request.snoozed_until, now)
+        || update.follow_up.as_deref().is_some_and(|follow_up| When::is_ahead(follow_up, now));
+    request.status == Status::WaitingOnMe && is_new && !is_put_off && request.pane.as_ref() == Some(&caller.0.pane)
 }
 
 pub(crate) fn owned_by(request: &Request, session: &str, pane: &PaneId) -> bool {

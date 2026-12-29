@@ -47,7 +47,7 @@ omt install --schedule --pr-watch
 omt notify pulls --dry-run        # see what it would send
 ```
 
-It looks every five minutes while the boss is at rest, and mentions each one once. It only reads. The mail has the link and the author, without the title or the comment, because anyone can write those and an agent reads the mail. To stop it, set `pr_watch` to `false`.
+It looks every minute while the boss is at rest, and mentions each one once. It only reads. The mail has the link and the author, without the title or the comment, because anyone can write those and an agent reads the mail. To stop it, set `pr_watch` to `false`.
 
 ## Change the look or the keys
 

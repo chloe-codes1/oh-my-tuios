@@ -9,11 +9,15 @@ use uuid::Uuid;
 
 use crate::{
     ledger::{
-        self, Caller, Change, Context, Ledger, PaneId, Place, Report, ReportId, Request, RequestId, Status, StepState,
-        Store,
+        self, Caller, Change, Context, Fields, Ledger, PaneId, Place, Report, ReportId, Request, RequestId, Status,
+        StepState, Store,
     },
     time::{self, When},
+    tuios::{self, Tuios},
 };
+
+/// These fit every decision, because an agent always has to suggest something.
+const ANSWERS: [&str; 2] = ["Do what you suggest", "I will answer in your pane"];
 
 #[derive(Debug, Clone, Subcommand)]
 pub(crate) enum Action {
@@ -66,6 +70,9 @@ pub(crate) enum Action {
         /// The next concrete step, or the question to answer
         #[arg(long)]
         next_action: Option<String>,
+        /// An answer to pick in the Inbox. Repeat it for each answer, your suggestion first
+        #[arg(short, long = "option", value_name = "ANSWER", value_parser = nonempty)]
+        options: Vec<String>,
         /// A short title for the board
         #[arg(long)]
         title: Option<String>,
@@ -217,6 +224,7 @@ impl Action {
             id,
             status: None,
             next_action: Some(next_action),
+            options: Vec::new(),
             title: None,
             title_local: None,
             actor: None,
@@ -345,7 +353,7 @@ pub(crate) fn caller() -> Option<Caller> {
     (!session.is_empty()).then_some(Caller(Place { session, pane }))
 }
 
-pub(crate) fn run(action: Action, store: &Store, zone: &TimeZone) -> Result<()> {
+pub(crate) fn run(action: Action, store: &Store, zone: &TimeZone, tuios: &dyn Tuios) -> Result<()> {
     match action {
         Action::List { json } => print_list(store.read()?.requests().collect(), json),
         Action::Lookup { session, pane, json } => {
@@ -365,6 +373,9 @@ pub(crate) fn run(action: Action, store: &Store, zone: &TimeZone) -> Result<()> 
         }
         action => {
             let (ledger, change) = execute(action.clone(), store, zone)?;
+            if let (Action::Update { options, .. }, Some(Change::Update { id, fields })) = (&action, &change) {
+                ask(ledger.known(id)?, fields, options, zone, tuios)?;
+            }
             print_outcome(&action, &ledger, change)
         }
     }
@@ -383,6 +394,20 @@ pub(crate) fn register(action: Action, store: &Store, zone: &TimeZone) -> Result
         (_, Some(Change::Add { id, .. })) => Ok(id),
         _ => bail!("the request was not recorded"),
     }
+}
+
+/// The ledger has the decision already, so the command succeeds even when tuios does not take the question.
+fn ask(request: &Request, update: &Fields, options: &[String], zone: &TimeZone, tuios: &dyn Tuios) -> Result<()> {
+    let Some(caller) = caller() else { return Ok(()) };
+    if !ledger::asks_now(request, update, &caller, &time::now(zone)?) {
+        return Ok(());
+    }
+    let given: Vec<&str> = options.iter().map(String::as_str).collect();
+    let answers = if given.is_empty() { &ANSWERS[..] } else { &given };
+    if let Err(error) = tuios::ask_person(tuios, &caller.0, &request.id, request.action(), answers) {
+        eprintln!("warning: {} is recorded, but its question did not reach the Inbox: {error:#}", request.id);
+    }
+    Ok(())
 }
 
 fn print_outcome(action: &Action, ledger: &Ledger, change: Option<Change>) -> Result<()> {

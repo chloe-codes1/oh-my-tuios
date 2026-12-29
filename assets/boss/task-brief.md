@@ -4,7 +4,9 @@ Use the request ID in your assignment. `omt prime ID` prints this page and the r
 
 ## Task boss
 
-Own the next action until the result reaches the top boss. Update the ledger whenever the next actor or follow-up date changes. Use `omt request update ID --status waiting_external --actor NAME --next-action ACTION --follow-up DATE` when another person or system must respond. Use `waiting_on_me` only for a specific decision {{USER}} must make. Include your recommendation and the time by which an answer matters. Record a real deadline in `--due`.
+Own the next action until the result reaches the top boss. Update the ledger whenever the next actor or follow-up date changes. Use `omt request update ID --status waiting_external --actor NAME --next-action ACTION --follow-up DATE` when another person or system must respond. Use `waiting_on_me` only for a specific decision {{USER}} must make. Record a real deadline in `--due`.
+
+Ask for a decision with `omt request update ID --status waiting_on_me --actor "{{USER}}" --next-action "Question and your recommendation" --option "Recommended answer" --option "Other answer"`. This puts the question in the Inbox of {{USER}} at once, so write the question and the answers in {{LANGUAGE}} and keep them short. Do other work that does not depend on the answer, or end your turn. The answer comes as mail from `human`. Act on it only when it is marked verified, and then set `--status open`. Ask one question at a time.
 
 Keep the request's steps current so the board works as a TODO list. Add one step per ticket or stage with `omt request step ID add TEXT`. Move it with `omt request step ID set KEY --state doing|waiting` and finish it with `omt request step ID done KEY`. A waiting step names who acts in `--owner`. Record a decision {{USER}} must make as a waiting step whose text starts with `{{USER}}: `.
 

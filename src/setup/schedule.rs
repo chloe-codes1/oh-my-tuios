@@ -63,7 +63,7 @@ fn jobs(settings: &Settings) -> Result<[Job; 2]> {
         }
     };
     Ok([
-        job(LABELS[0], &["notify", "tick"], 300, Some(Daily { hour: settings.digest_hour, minute: 0 })),
+        job(LABELS[0], &["notify", "tick"], 60, Some(Daily { hour: settings.digest_hour, minute: 0 })),
         job(LABELS[1], &["reap"], 1800, None),
     ])
 }
@@ -89,7 +89,7 @@ pub(super) fn install(files: &mut Files, settings: &Settings) -> Result<()> {
     if !cfg!(target_os = "macos") {
         let (path, omt) = (search_path(), omt()?);
         println!("  The schedule is macOS only. The same jobs for cron:");
-        println!("    */5 * * * * PATH={path} {} notify tick", omt.display());
+        println!("    * * * * * PATH={path} {} notify tick", omt.display());
         println!("    */30 * * * * PATH={path} {} reap", omt.display());
         return Ok(());
     }

@@ -1,5 +1,5 @@
 # oh-my-tuios: boss. Records agent state changes in the request ledger at once.
-# Needs a tuios daemon restart. Without it, the schedule checks every five minutes.
+# Needs a tuios daemon restart. Without it, the schedule checks every minute.
 
 [hooks]
 after-agent-state = ["{{OMT}} notify observe"]

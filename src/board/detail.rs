@@ -51,7 +51,7 @@ pub(super) fn lines(view: &View, request: &Request, now: &ZonedDateTime, width: 
         } else {
             page.heading(&format!("Next action · {}", view.next_actor(request)));
         }
-        page.add(if request.next_action.is_empty() { &request.ask } else { &request.next_action }, Style::Plain);
+        page.add(request.action(), Style::Plain);
         for (label, value) in [("Due", &request.due), ("Follow up", &request.follow_up)] {
             if !value.is_empty() {
                 page.add(&format!("{label}  {}", readable_time(value, now)), Style::Dim);

@@ -89,7 +89,7 @@ fn main() -> Result<()> {
         Command::Uninstall(options) => options.run(),
         Command::Doctor => setup::doctor(&Settings::load()?),
         Command::Boss => setup::open_boss(&Settings::load()?, &Tuios::new()),
-        Command::Request { action } => request::run(action, &store, &Settings::load()?.zone),
+        Command::Request { action } => request::run(action, &store, &Settings::load()?.zone, &within(30)),
         Command::Board(options) => board::show(&options, &Settings::load()?, &store, &within(5)),
         Command::Digest(options) => board::print_digest(&options, &Settings::load()?, &store, &within(5)),
         Command::Notify(options) => notify::run(&options, &Settings::load()?, &store, &within(30)),

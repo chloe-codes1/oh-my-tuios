@@ -317,8 +317,7 @@ impl Rule<'_> {
     fn at_rest(&self, agent: &Agent) -> Option<String> {
         let busy = agent.finished_unread || agent.needs_you || agent.focused || agent.draft_held;
         let busy = busy || agent.queued > 0 || agent.subagents > 0 || agent.agent_state_at == 0;
-        if busy || !matches!(agent.state.as_str(), "done" | "idle") || self.keep.contains(&agent.window_id, &agent.name)
-        {
+        if busy || !agent.rests() || self.keep.contains(&agent.window_id, &agent.name) {
             return None;
         }
         let hours = self.hours_since(agent.agent_state_at / 1_000_000_000)?;

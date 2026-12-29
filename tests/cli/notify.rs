@@ -20,6 +20,7 @@ impl Desk {
             "tuios",
             r#"case "$1" in
   list-agents) [ -n "$LIVE" ] && echo "$LIVE" || echo '{"agents": []}';;
+  read-agent-messages) echo "{\"messages\": [$UNREAD]}";;
   send-agent-message)
     [ -n "$FAIL_SEND" ] && { echo "Mailbox unavailable" >&2; exit 1; }
     printf %s "$6" > "$(mktemp "$HOME/mail/$(ls "$HOME/mail" | wc -l | tr -d ' ')-XXXX")";;
@@ -150,6 +151,29 @@ fn results_wait_until_the_boss_rests_and_come_in_one_mail() {
     desk.request(&["report", &first, "--summary", "Revision", "--evidence", "log 2"]);
     desk.tick(&at("08:15"), "idle");
     assert!(desk.mail()[1].contains("Revision") && !desk.mail()[1].contains("Ready"));
+}
+
+#[test]
+fn a_resting_agent_hears_once_that_its_question_has_an_answer() {
+    let desk = Desk::new();
+    desk.assigned();
+    desk.request(&["add", "Another request of that agent", "--session", "task", "--pane", OWNER]);
+    let hears = |state: &str, unread: &[&str]| {
+        let owner = json!({"session": "task", "window_id": OWNER, "state": state, "unread": unread.len()});
+        let live = json!({"agents": [owner]}).to_string();
+        let sent = desk.mail().len();
+        succeed(&desk.notify("tick", &at("08:00"), &[("LIVE", &live), ("UNREAD", &unread.join(","))]));
+        desk.mail().len() - sent
+    };
+    let answer = r#"{"from": "human", "text": "Fix it", "verified_human": true}"#;
+    let message = r#"{"from": "another agent", "text": "Rebased"}"#;
+    assert_eq!(hears("working", &[answer]), 0, "tuios tells an agent during its turn");
+    assert_eq!(hears("needs_input", &[answer]), 0);
+    assert_eq!(hears("idle", &[]), 0);
+    assert_eq!(hears("idle", &[answer, message]), 0, "tuios counts the answer when it tells about the message");
+    assert_eq!(hears("idle", &[answer]), 1);
+    assert_eq!(hears("done", &[answer]), 1);
+    assert_eq!(desk.home.calls().matches(&format!("tuios send-agent-message -s task -w {OWNER} ")).count(), 2);
 }
 
 #[test]

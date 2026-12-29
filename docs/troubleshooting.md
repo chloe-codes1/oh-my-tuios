@@ -60,4 +60,4 @@ tuios kill-server
 
 ## Agent state shows up late in the ledger
 
-The hook that records it needs a tuios restart. Until then, the schedule checks every five minutes.
+The hook that records it needs a tuios restart. Until then, the schedule checks every minute.

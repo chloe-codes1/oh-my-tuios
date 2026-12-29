@@ -248,6 +248,10 @@ impl Request {
         [&self.title, &self.title_local, &self.ask].into_iter().find(|text| !text.is_empty()).map_or("", |text| text)
     }
 
+    pub(crate) fn action(&self) -> &str {
+        if self.next_action.is_empty() { &self.ask } else { &self.next_action }
+    }
+
     pub(crate) fn latest(&self) -> Option<&Report> {
         self.results.last()
     }

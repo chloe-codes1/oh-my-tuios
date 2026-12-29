@@ -19,9 +19,6 @@ use crate::{
     tuios::{self, LivePanes, Tuios},
 };
 
-/// tuios refuses a message of 8 KiB or more.
-const MAIL_LIMIT: usize = 7800;
-
 #[derive(Debug, Args)]
 pub(crate) struct Options {
     mode: Mode,
@@ -133,9 +130,14 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
     /// One failed step must not stop the others, so errors are collected and reported at the end.
     fn run(&mut self, mode: Mode) -> Result<()> {
         let steps: &[fn(&mut Self) -> Result<()>] = match mode {
-            Mode::Tick => {
-                &[Self::observe_all, Self::morning, Self::all_decisions, Self::news_at_rest, Self::pulls_at_rest]
-            }
+            Mode::Tick => &[
+                Self::observe_all,
+                Self::answers,
+                Self::morning,
+                Self::all_decisions,
+                Self::news_at_rest,
+                Self::pulls_at_rest,
+            ],
             Mode::Morning => &[Self::morning],
             Mode::Check => &[Self::all_decisions],
             Mode::Pulls => &[Self::pulls],
@@ -154,13 +156,21 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
         if self.dry_run { Ok(()) } else { (self.save)(&self.sent) }
     }
 
+    fn owners(&self) -> Result<BTreeSet<Place>> {
+        Ok(self.requests()?.iter().filter(|r| r.status != Status::Done).filter_map(Request::place).collect())
+    }
+
     fn mail(&self, message: &str) -> Result<()> {
-        let message = fit_mail(message);
+        self.mail_to(&self.boss.0, &self.boss.1, message)
+    }
+
+    fn mail_to(&self, session: &str, pane: &str, message: &str) -> Result<()> {
+        let message = tuios::fit(message, tuios::MAIL_LIMIT, "\nMore items and full details: omt digest");
         if self.dry_run {
             println!("{message}");
             return Ok(());
         }
-        tuios::mail(self.tuios, &self.boss.0, &self.boss.1, &message)
+        tuios::mail(self.tuios, session, pane, &message)
     }
 
     fn observe_all(&mut self) -> Result<()> {
@@ -179,12 +189,25 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
         if self.dry_run {
             return Ok(());
         }
-        let requests = self.requests()?;
-        let owners: BTreeSet<Place> =
-            requests.iter().filter(|r| r.status != Status::Done).filter_map(Request::place).collect();
-        for place in owners {
+        for place in self.owners()? {
             let Some(state) = states.get(&place).filter(|state| !state.is_empty()) else { continue };
             self.store.transact(&self.now, |ledger| Ok(ledger::observe(ledger, &place, state)))?;
+        }
+        Ok(())
+    }
+
+    /// tuios wakes an agent at rest for a message, but not for the answer to its question. So the answer gets a message.
+    fn answers(&mut self) -> Result<()> {
+        for place in self.owners()? {
+            if self.live.get(&place).is_some_and(|agent| agent.rests() && agent.unread > 0)
+                && tuios::has_only_answers(self.tuios, &place)?
+            {
+                self.mail_to(
+                    &place.session,
+                    place.pane.as_str(),
+                    "Your question has an answer. It is in this mailbox.",
+                )?;
+            }
         }
         Ok(())
     }
@@ -222,7 +245,7 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
                 self.sent.decisions.remove(&request.id);
                 continue;
             };
-            let key = (action(request).to_owned(), request.due.clone(), request.follow_up.clone());
+            let key = (request.action().to_owned(), request.due.clone(), request.follow_up.clone());
             if self.sent.decisions.get(&request.id) != Some(&key) {
                 messages.push(message);
                 keys.push((request.id.clone(), key));
@@ -239,7 +262,7 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
         self.live.values().any(|agent| {
             agent.session == self.boss.0
                 && (agent.name == self.boss.1 || agent.window_id == PaneId::new(self.boss.1.as_str()))
-                && matches!(agent.state.as_str(), "idle" | "done")
+                && agent.rests()
         })
     }
 
@@ -265,7 +288,7 @@ impl<Save: FnMut(&Sent) -> Result<()>> Notifier<'_, Save> {
                     followups.push(format!(
                         "[{}] {} | Owner: {owner} | Follow-up: {}",
                         request.id,
-                        action(request),
+                        request.action(),
                         request.follow_up
                     ));
                 }
@@ -320,10 +343,6 @@ fn caller() -> Option<Place> {
     Some(Place { session, pane: PaneId::new(pane) })
 }
 
-fn action(request: &Request) -> &str {
-    if request.next_action.is_empty() { &request.ask } else { &request.next_action }
-}
-
 fn next_digest(now: &ZonedDateTime, hour: i8) -> Result<ZonedDateTime> {
     let today = now.date().at(hour, 0, 0, 0).to_zoned_datetime(now.time_zone().clone())?;
     if today > *now {
@@ -343,20 +362,11 @@ fn due_decision(request: &Request, now: &ZonedDateTime, next_digest: &ZonedDateT
         let due = When::parse(&request.due, zone).ok()?.end(zone).ok()?;
         (due < *next_digest).then_some("Urgent decision")?
     };
-    let mut lines = vec![format!("{title} [{}] {}", request.id, action(request))];
+    let mut lines = vec![format!("{title} [{}] {}", request.id, request.action())];
     for (label, value) in [("Due", &request.due), ("Follow-up", &request.follow_up)] {
         if !value.is_empty() {
             lines.push(format!("{label}: {value}"));
         }
     }
     Some(lines.join("\n"))
-}
-
-fn fit_mail(message: &str) -> String {
-    const MORE: &str = "\nMore items and full details: omt digest";
-    if message.len() <= MAIL_LIMIT {
-        return message.to_owned();
-    }
-    let end = message.floor_char_boundary(MAIL_LIMIT - MORE.len());
-    format!("{}{MORE}", message[..end].trim_end())
 }

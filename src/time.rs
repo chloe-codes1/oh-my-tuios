@@ -46,6 +46,10 @@ impl When {
         }
     }
 
+    pub(crate) fn is_ahead(text: &str, now: &ZonedDateTime) -> bool {
+        Self::parse(text, now.time_zone()).is_ok_and(|when| !when.has_come(now))
+    }
+
     pub(crate) fn is_over(&self, now: &ZonedDateTime) -> bool {
         match self {
             Self::Day(day) => now.date() > *day,

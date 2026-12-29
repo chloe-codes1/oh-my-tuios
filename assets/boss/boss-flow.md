@@ -25,9 +25,11 @@ Read the evidence before you deliver a result. Send the work back when a claim h
 
 | Who acts next | Record it with `omt request update ID` |
 | --- | --- |
-| {{USER}}, for a decision only they can make | `--status waiting_on_me --actor "{{USER}}" --next-action "Question and your recommendation"`, and a real `--due` when known |
+| {{USER}}, for a decision only they can make | `--status waiting_on_me --actor "{{USER}}" --next-action "Question and your recommendation" --option "Recommended answer" --option "Other answer"`, and a real `--due` when known |
 | Another person, CI or a review | `--status waiting_external --actor NAME --next-action ACTION --follow-up DATE` |
 | {{USER}}, who said "I'll reply this afternoon" | The same as for a decision, with `--follow-up` at that time |
+
+For a request that you own, this also puts the question in the Inbox of {{USER}}. Write it in {{LANGUAGE}}. The answer comes to you as mail from `human`, marked verified.
 
 If {{USER}} defers a decision, run `omt request snooze ID --follow-up YYYY-MM-DDTHH:MM`. Clear the follow-up after handling it. Dates without offsets use the configured time zone.
 
