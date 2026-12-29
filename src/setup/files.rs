@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
+    iter,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
@@ -10,6 +11,7 @@ use anyhow::{Context, Result};
 use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use toml::de::DeTable;
 
 use super::guards::Guarded;
 use crate::config;
@@ -307,7 +309,12 @@ pub(super) fn without_block(path: &Path, text: &str) -> Option<String> {
 
 /// The lines of a TOML file before its first table. A key after them belongs to a table.
 pub(super) fn root_lines(text: &str) -> impl Iterator<Item = &str> {
-    text.lines().take_while(|line| !line.trim_start().starts_with('['))
+    // A line inside an array or a long text can look like a table. What comes before it is not complete TOML then.
+    let is_table = |start: &usize| {
+        text[*start..].trim_start_matches([' ', '\t']).starts_with('[') && DeTable::parse(&text[..*start]).is_ok()
+    };
+    let end = iter::once(0).chain(text.match_indices('\n').map(|(index, _)| index + 1)).find(is_table);
+    text[..end.unwrap_or(text.len())].lines()
 }
 
 /// Writes a file in one step, so that a reader never sees half of it.
