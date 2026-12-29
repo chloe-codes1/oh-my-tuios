@@ -11,6 +11,8 @@ use serde_json::json;
 use super::*;
 use crate::config::{Choices, Module};
 
+const WAITS: &str = "The agent is waiting on a prompt of its own, and the person has to answer it first.";
+
 #[derive(Default)]
 struct Session {
     tabs: BTreeMap<u32, String>,
@@ -91,7 +93,7 @@ impl Tuios for FakeTuios {
                         let tab = args[args.iter().position(|arg| *arg == "--workspace").unwrap() + 1];
                         session.windows.push((pane.clone(), tab.parse().unwrap()));
                         if self.loses_prompt {
-                            bail!("{}", json!({"window_id": pane, "prompt_status": "stalled"}));
+                            bail!("{}", json!({"window_id": pane, "prompt_status": "not_sent", "reason": WAITS}));
                         }
                         json!({"window_id": pane, "prompt_status": "sent"})
                     }
@@ -296,7 +298,7 @@ fn a_pane_that_missed_its_brief_still_gets_an_owner() {
     let tuios = FakeTuios { loses_prompt: true, ..FakeTuios::default() };
     let desk = Desk::new();
     let error = desk.spin(&tuios, &[]).unwrap_err().to_string();
-    assert!(error.contains("may not have arrived"), "{error}");
+    assert!(error.contains(&format!("may not have arrived. {WAITS} Look at the pane")), "{error}");
     assert!(desk.request().pane.is_some());
     assert!(desk.spin(&tuios, &[]).unwrap_err().to_string().contains("already has an owner"));
     assert_eq!(tuios.started().len(), 1);

@@ -5,3 +5,4 @@ mod home;
 mod ledger;
 mod notify;
 mod setup;
+mod spin;
