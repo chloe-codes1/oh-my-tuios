@@ -55,10 +55,22 @@ New here? Follow the [five-minute tutorial](docs/tutorial.md).
 | GitHub Copilot CLI | `copilot` | yes | | |
 | Pi | `pi` | yes | | |
 
+Choose your agents. The first one runs the boss:
+
 ```sh
-omt install --agents opencode,codex          # the first one runs the boss
-omt install --agent-command 'claude --model sonnet'   # what does the work
-omt spin R-001 --agent cursor                # another agent, for one request
+omt install --agents opencode,codex
+```
+
+Choose the command that does the work:
+
+```sh
+omt install --agent-command 'claude --model sonnet'
+```
+
+Use another agent for one request:
+
+```sh
+omt spin R-001 --agent cursor
 ```
 
 Claude Code and Codex are the ones used every day here. The others follow their documentation and need more testing: [tell us](CONTRIBUTING.md) what breaks. `--agent-command` takes any other program too. See [Configuration](docs/configuration.md#agents).
