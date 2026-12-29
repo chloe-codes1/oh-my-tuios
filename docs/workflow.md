@@ -72,9 +72,16 @@ omt request seen R-001      # you acknowledged it
 
 These are separate on purpose. The task boss reports, the boss delivers, and only your reply counts as seen.
 
+To continue a finished request:
+
 ```sh
-omt request reopen R-001                                     # continue a finished request
-omt request cancel R-001 --reason "The feature was dropped"  # close one nobody needs
+omt request reopen R-001
+```
+
+To close one that nobody needs:
+
+```sh
+omt request cancel R-001 --reason "The feature was dropped"
 ```
 
 Cancel does not stop an agent that still works on the request.
