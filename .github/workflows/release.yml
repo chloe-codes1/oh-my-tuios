@@ -59,8 +59,8 @@ jobs:
     strategy:
       matrix:
         include:
-          # One job builds both Mac targets, because macOS runners are often scarce.
-          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          # GitHub often has no free ARM Mac, so one Intel Mac builds both targets.
+          - { os: macos-26-intel, targets: aarch64-apple-darwin x86_64-apple-darwin }
           - { os: ubuntu-latest, targets: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
