@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/chloe-codes1/oh-my-tuios/compare/v0.1.3...v0.1.4) - 2026-12-29
+
+### Added
+
+- put a decision in your Inbox at once, and wake the agent with your answer ([#12](https://github.com/chloe-codes1/oh-my-tuios/pull/12))
+
+### Fixed
+
+- do not break a Codex config that has a line in brackets inside a longer value ([#10](https://github.com/chloe-codes1/oh-my-tuios/pull/10))
+
 ## [0.1.3](https://github.com/chloe-codes1/oh-my-tuios/compare/v0.1.2...v0.1.3) - 2026-12-29
 
 ### Added
