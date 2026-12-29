@@ -44,7 +44,11 @@ tuios reports whether an agent is working, idle or waiting. The ledger records t
 
 ## Notifications
 
-`omt notify tick` runs on the schedule. It records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. With `pr_watch`, it also sends pull requests that need you when the boss is at rest. A failed send is tried again on the next run.
+A decision does not wait for the schedule. `omt request update` first writes the ledger, then asks with `tuios ask-human`. Only the pane that owns the request asks, because tuios sends the answer to the pane that asked. When tuios refuses, the decision is still in the ledger: the command prints a warning, and running it again asks again.
+
+`omt notify tick` runs on the schedule, every minute. It records the state of registered panes, sends the digest once a day, sends due decisions at once, and sends new results when the boss is at rest. With `pr_watch`, it also sends pull requests that need you when the boss is at rest. A failed send is tried again on the next run.
+
+tuios wakes an agent at rest for a message, but not for the answer to its question. When such an agent has only answers to read, the schedule sends it a message. Then tuios tells it about both.
 
 ## Closing panes
 

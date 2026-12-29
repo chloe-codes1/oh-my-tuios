@@ -34,7 +34,7 @@ This opens a task boss in an empty tab of the `requests` session and records it 
 ```sh
 omt request step R-001 add "Reproduce locally" --state doing
 omt request step R-001 done s1
-omt request update R-001 --status waiting_on_me --actor "Alex" --next-action "Retry or fix the race? I suggest the fix."
+omt request update R-001 --status waiting_on_me --actor "Alex" --next-action "Retry or fix the race? I suggest the fix." --option "Fix it" --option "Retry"
 ```
 
 | Status | Waiting for |
@@ -43,6 +43,13 @@ omt request update R-001 --status waiting_on_me --actor "Alex" --next-action "Re
 | `waiting_on_me` | Your decision |
 | `waiting_external` | Another person, CI or a review |
 | `done` | Nobody. The result was delivered |
+
+When the agent that owns the request records a decision, the question goes to your tuios Inbox at once. Open the Inbox with `ctrl+a i` and press the number of an answer.
+
+- Without `--option`, the answers are "Do what you suggest" and "I will answer in your pane".
+- The agent gets the answer as mail. With the [schedule](configuration.md#files), an agent at rest hears of it within about a minute. Without it, the agent hears of it at its next prompt.
+- An agent has one open question at a time. Its next decision comes as a message, and you write the answer. A question longer than 160 bytes comes with a message that has all of it.
+- If you answered in the pane instead, press `d` on the question to remove it.
 
 To put a decision off:
 

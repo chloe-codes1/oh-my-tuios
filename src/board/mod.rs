@@ -121,7 +121,7 @@ impl Signal {
 }
 
 fn is_snoozed(request: &Request, now: &ZonedDateTime) -> bool {
-    When::parse(&request.snoozed_until, now.time_zone()).is_ok_and(|until| !until.has_come(now))
+    When::is_ahead(&request.snoozed_until, now)
 }
 
 fn signals(request: &Request, live: Option<&LivePanes>, now: &ZonedDateTime) -> Vec<Signal> {

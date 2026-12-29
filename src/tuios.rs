@@ -16,6 +16,12 @@ use crate::{
     ledger::{PaneId, Place},
 };
 
+/// tuios refuses a message of 8 KiB or more.
+pub(crate) const MAIL_LIMIT: usize = 7800;
+
+/// tuios refuses a longer question.
+const QUESTION_LIMIT: usize = 160;
+
 pub(crate) trait Tuios {
     fn run(&self, args: &[&str]) -> Result<String>;
 }
@@ -137,7 +143,14 @@ tuios_record!(Agent {
     draft_held: bool,
     queued: u32,
     subagents: u32,
+    unread: u32,
 });
+
+impl Agent {
+    pub(crate) fn rests(&self) -> bool {
+        matches!(self.state.as_str(), "idle" | "done")
+    }
+}
 
 tuios_record!(Window {
     workspace: u32,
@@ -250,6 +263,61 @@ pub(crate) fn live_panes(tuios: &dyn Tuios) -> Result<LivePanes> {
 
 pub(crate) fn mail(tuios: &dyn Tuios, session: &str, pane: &str, message: &str) -> Result<()> {
     tuios.run(&["send-agent-message", "-s", session, "-w", pane, message]).map(drop)
+}
+
+pub(crate) fn fit(text: &str, limit: usize, mark: &str) -> String {
+    if text.len() <= limit {
+        return text.to_owned();
+    }
+    let end = text.floor_char_boundary(limit - mark.len());
+    format!("{}{mark}", text[..end].trim_end())
+}
+
+/// tuios sends the answer as mail to the pane that runs this.
+pub(crate) fn ask_person(tuios: &dyn Tuios, asker: &Place, id: &str, question: &str, answers: &[&str]) -> Result<()> {
+    #[derive(Deserialize)]
+    struct Item {
+        window: PaneId,
+        summary: String,
+    }
+    #[derive(Deserialize)]
+    struct Inbox {
+        items: Vec<Item>,
+    }
+    let label = format!("{id}: ");
+    let full = format!("{label}{question}");
+    let line = full.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short = fit(&line, QUESTION_LIMIT, "…");
+    // tuios keeps one question for each pane: a new one would end the open one, and nobody would answer it.
+    let open = read::<Inbox>(tuios, &["list-attention", "-s", &asker.session, "--kind", "ask", "--json"])?.items;
+    let another_waits = open.iter().any(|item| item.window == asker.pane && !item.summary.starts_with(&label));
+    if !another_waits {
+        // Without --json, tuios reports a question that has no answer yet as a failure.
+        let mut args = vec!["ask-human", "--no-wait", "--json"];
+        args.extend(answers.iter().flat_map(|answer| ["-o", answer]));
+        args.push(&short);
+        tuios.run(&args)?;
+    }
+    if another_waits || short != line {
+        let message = format!("{full}\n\nAnswers: {}", answers.join(" | "));
+        let more = format!("…\nThe whole question: omt request show {id}");
+        mail(tuios, &asker.session, "human", &fit(&message, MAIL_LIMIT, &more))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn has_only_answers(tuios: &dyn Tuios, place: &Place) -> Result<bool> {
+    #[derive(Deserialize)]
+    struct Message {
+        #[serde(default)]
+        verified_human: bool,
+    }
+    #[derive(Deserialize)]
+    struct Mailbox {
+        messages: Vec<Message>,
+    }
+    let args = ["read-agent-messages", "-s", &place.session, "-w", place.pane.as_str(), "--unread", "--peek", "--json"];
+    Ok(read::<Mailbox>(tuios, &args)?.messages.iter().all(|message| message.verified_human))
 }
 
 /// The pane this program runs in, after checking that it is the temporary one that was opened for it.

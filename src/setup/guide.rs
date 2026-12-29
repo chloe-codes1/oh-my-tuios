@@ -132,7 +132,7 @@ pub(crate) fn setup(mut options: SetupOptions) -> Result<()> {
         }
     }
     let schedule = options.choose.schedule
-        || guide.confirm("Run a morning digest and a check every five minutes?", saved.schedule.unwrap_or(true))?;
+        || guide.confirm("Run a morning digest and a check every minute?", saved.schedule.unwrap_or(true))?;
     let choose = Choose { schedule, ..options.choose };
     if !choose.dry_run {
         save(&Choices { schedule: Some(schedule), ..choices(&modules, &choose, &saved) })?;
